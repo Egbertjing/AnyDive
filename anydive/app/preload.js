@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer: ipc } = require("electron");
-contextBridge.exposeInMainWorld("sky", {
+contextBridge.exposeInMainWorld("anydive", {
   on: (name, fn) => {
     if (["ui", "mark", "clear"].includes(name))
       ipc.on(name, (_, ...args) => fn(...args));

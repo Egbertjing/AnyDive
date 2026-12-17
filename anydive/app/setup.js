@@ -381,7 +381,7 @@ async function checkChatSpeech() {
   refreshVoice();
   if (!chatWhisper()) return;
   $("localState").textContent = tr("Checking local Whisper…");
-  const result = await sky
+  const result = await anydive
     .invoke("gatewayModels", "chatgpt")
     .catch(() => ({ speech: false }));
   if (ticket !== speechCheck || providerTicket !== generation) return;
@@ -480,7 +480,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       $("modelList").replaceChildren(
         new Option(tr("Loading vision models…"), ""),
       );
-    const result = await sky.invoke("gatewayModels", id);
+    const result = await anydive.invoke("gatewayModels", id);
     if (ticket !== generation) return;
     localSpeech = result.speech;
     $("localState").textContent = localSpeech
@@ -508,7 +508,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       populate([]);
       $("modelList").replaceChildren(new Option(tr("Looking for models…"), ""));
     }
-    const result = await sky.invoke("localModels", id);
+    const result = await anydive.invoke("localModels", id);
     if (ticket !== generation) return;
     localSpeech = result.speech;
     const mini = id === "minicpm";
@@ -539,8 +539,8 @@ async function loadProvider(login = false, detect = false, refresh = false) {
   try {
     list =
       id === "chatgpt"
-        ? await sky.invoke("account", login)
-        : await sky.invoke("routerModels");
+        ? await anydive.invoke("account", login)
+        : await anydive.invoke("routerModels");
   } catch (e) {
     reason = tr(message(e));
   }
@@ -577,10 +577,10 @@ async function loadProvider(login = false, detect = false, refresh = false) {
 $("rescan").onclick = () =>
   chatWhisper() ? checkChatSpeech() : loadProvider(false, false, true);
 $("localGuide").onclick = () =>
-  sky.invoke("localGuide").catch((e) => warning(message(e)));
+  anydive.invoke("localGuide").catch((e) => warning(message(e)));
 $("login").onclick = () => loadProvider(true);
 $("getKey").onclick = () =>
-  sky.invoke("getKey", selected()).catch((e) => warning(message(e)));
+  anydive.invoke("getKey", selected()).catch((e) => warning(message(e)));
 $("provider").onchange = () => loadProvider();
 $("remove").onclick = () => {
   remove = true;
@@ -592,7 +592,7 @@ function isReady(name, state) {
   return state === "ready" || (state === "test" && tested.has(name));
 }
 async function refreshPermissions() {
-  const p = await sky.invoke("permissions");
+  const p = await anydive.invoke("permissions");
   prefs.permissions = p;
   const mac = prefs.platform === "darwin";
   $("macAccess").hidden = !mac;
@@ -631,19 +631,19 @@ async function refreshPermissions() {
 }
 async function checkPermission(name) {
   if (prefs.permissions[name] === "help") {
-    await sky.invoke("permissions", "help");
+    await anydive.invoke("permissions", "help");
     return;
   }
   if (prefs.platform === "darwin") {
-    await sky.invoke("permissions", name);
+    await anydive.invoke("permissions", name);
     return;
   }
   if (name === "input") {
-    await sky.invoke("permissions", "input");
+    await anydive.invoke("permissions", "input");
     return;
   }
   try {
-    if (name === "screen" && (await sky.invoke("testScreen"))) {
+    if (name === "screen" && (await anydive.invoke("testScreen"))) {
       tested.add(name);
       return;
     }
@@ -658,7 +658,7 @@ async function checkPermission(name) {
     tested.add(name);
   } catch (e) {
     if (name === "mic" && prefs.platform === "win32")
-      await sky.invoke("permissions", name);
+      await anydive.invoke("permissions", name);
     throw Error(
       tr("{permission} access failed. {error}", {
         permission: tr(name === "mic" ? "Microphone" : "Screen"),
@@ -739,8 +739,8 @@ async function desktopPermissions(request = false, saved) {
   if (request) await checkAccess(["desktop"]);
 }
 async function openSettings(saved, reconnect = false, permissionsOnly = false) {
-  sky.send("stop");
-  prefs = saved || (await sky.invoke("settings"));
+  anydive.send("stop");
+  prefs = saved || (await anydive.invoke("settings"));
   tested.clear();
   first = !prefs.onboarded;
   $("title").textContent = first
@@ -946,7 +946,7 @@ async function save(listen) {
   }
   try {
     $("save").disabled = true;
-    prefs = await sky.invoke("save", {
+    prefs = await anydive.invoke("save", {
       provider: id,
       model: modelId(),
       baseUrl: id === "custom" ? customRoot : undefined,
@@ -976,7 +976,7 @@ async function save(listen) {
     closeSettings();
     displayModel(id, prefs.models[id]);
     if (start) await beginVoice();
-    else if (id === "chatgpt") sky.send("warm");
+    else if (id === "chatgpt") anydive.send("warm");
   } catch (e) {
     tabs("Connection");
     warning(tr(message(e)));
@@ -990,7 +990,7 @@ $("settings").onsubmit = (e) => {
 };
 $("secondary").onclick = () =>
   first && page === "Permissions" && canSpeak() ? save(false) : closeSettings();
-sky
+anydive
   .invoke("settings")
   .then(async (saved) => {
     prefs = saved;
@@ -1007,7 +1007,7 @@ sky
     }
     displayModel(saved.provider, saved.models[saved.provider]);
     if (saved.autoListen) await beginVoice(true);
-    else if (saved.provider === "chatgpt") sky.send("warm");
+    else if (saved.provider === "chatgpt") anydive.send("warm");
   })
   .catch(fail);
 
@@ -1015,7 +1015,7 @@ $("pointerMode").onchange = async () => {
   const select = $("pointerMode");
   select.disabled = true;
   try {
-    await sky.invoke("pointerMode", select.value);
+    await anydive.invoke("pointerMode", select.value);
     prefs.pointerMode = select.value;
   } catch (e) {
     select.value = prefs.pointerMode;
@@ -1039,7 +1039,7 @@ $("dryRun").onchange = async () => {
   const toggle = $("dryRun");
   toggle.disabled = true;
   try {
-    await sky.invoke("dryRun", toggle.checked);
+    await anydive.invoke("dryRun", toggle.checked);
     prefs.dryRun = toggle.checked;
   } catch (e) {
     warning(message(e));

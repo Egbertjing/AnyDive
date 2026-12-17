@@ -1,5 +1,5 @@
-sky.on("clear", () => document.body.replaceChildren());
-sky.on("mark", (s) => {
+anydive.on("clear", () => document.body.replaceChildren());
+anydive.on("mark", (s) => {
   const el = document.createElement("div");
   el.className = s.action;
   if (s.action === "circle" || s.action === "highlight") {

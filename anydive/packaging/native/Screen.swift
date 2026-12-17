@@ -62,14 +62,14 @@ private final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 }
 
-@_cdecl("sky_start")
+@_cdecl("anydive_start")
 public func start(_ display: UInt32) {
     stop()
     let next = Capture(display)
     locked { current = next }
     Task { await next.start() }
 }
-@_cdecl("sky_stop")
+@_cdecl("anydive_stop")
 public func stop() {
     let previous = locked { () -> SCStream? in
         defer { current = nil }
@@ -77,10 +77,10 @@ public func stop() {
     }
     if let stream = previous { Task { try? await stream.stopCapture() } }
 }
-@_cdecl("sky_time")
+@_cdecl("anydive_time")
 public func clockTime() -> Double { now() }
 
-@_cdecl("sky_read")
+@_cdecl("anydive_read")
 public func readFrame(_ id: UInt32, _ after: Double, _ x: Int32, _ y: Int32, _ w: Int32, _ h: Int32,
                       _ out: UnsafeMutableRawPointer, _ capacity: Int32) -> Int32 {
     return autoreleasepool {

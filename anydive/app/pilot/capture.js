@@ -7,11 +7,11 @@ function bridge() {
       path.join(process.resourcesPath, "Screen.dylib"),
     );
     return {
-      start: lib.func("void sky_start(uint32_t)"),
-      stop: lib.func("void sky_stop(void)"),
-      time: lib.func("double sky_time(void)"),
+      start: lib.func("void anydive_start(uint32_t)"),
+      stop: lib.func("void anydive_stop(void)"),
+      time: lib.func("double anydive_time(void)"),
       read: lib.func(
-        "int sky_read(uint32_t, double, int, int, int, int, void *, int)",
+        "int anydive_read(uint32_t, double, int, int, int, int, void *, int)",
       ),
     };
   } catch {

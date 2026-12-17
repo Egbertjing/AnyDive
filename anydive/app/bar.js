@@ -30,7 +30,7 @@ function resizeBar() {
     panel.offsetHeight +
     parseFloat(style.marginTop) +
     parseFloat(style.marginBottom);
-  sky.send("resize", height, !$("settings").hidden);
+  anydive.send("resize", height, !$("settings").hidden);
 }
 new ResizeObserver(resizeBar).observe(panel);
 
@@ -104,7 +104,7 @@ input.oninput = (event) => {
     input.value &&
     (input.value.length === 1 || input.value === event?.data)
   )
-    sky.send("warm");
+    anydive.send("warm");
 };
 $("dismiss").onclick = () => status("");
 function release() {
@@ -140,7 +140,7 @@ function reset() {
 }
 async function startVoice(automatic) {
   const v = version;
-  const session = await sky.invoke("voice", automatic);
+  const session = await anydive.invoke("voice", automatic);
   if (v !== version || !session) return;
   voice = true;
   refresh();
@@ -153,14 +153,14 @@ async function startVoice(automatic) {
   }
   stream = mic;
   stream.getAudioTracks()[0].onended = () => {
-    if (stream === mic) sky.send("stop");
+    if (stream === mic) anydive.send("stop");
   };
   context = new AudioContext({ sampleRate: session.rate || 24000 });
   await context.audioWorklet.addModule("audio.js");
   if (v !== version) return;
   const processor = new AudioWorkletNode(context, "pcm");
   processor.port.onmessage = (e) => {
-    if (voice && v === version) sky.send("audio", e.data);
+    if (voice && v === version) anydive.send("audio", e.data);
   };
   context
     .createMediaStreamSource(stream)
@@ -173,10 +173,10 @@ $("command").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("settings").hidden) return;
   if (input.value.trim()) {
-    sky.send("command", input.value);
+    anydive.send("command", input.value);
     input.value = "";
     refresh();
-  } else if (voice) sky.send("stop");
+  } else if (voice) anydive.send("stop");
   else if (prefs?.provider !== "deepseek") await beginVoice();
 };
 async function beginVoice(automatic = false) {
@@ -189,7 +189,7 @@ async function beginVoice(automatic = false) {
     await startVoice(automatic);
   } catch (e) {
     if (requested !== version) return;
-    sky.send("stop");
+    anydive.send("stop");
     setTimeout(() => fail(e), 60);
   }
 }
@@ -197,7 +197,7 @@ $("vision").onclick = async () => {
   const button = $("vision");
   button.disabled = true;
   try {
-    Object.assign(prefs, await sky.invoke("vision", !prefs.visionEnabled));
+    Object.assign(prefs, await anydive.invoke("vision", !prefs.visionEnabled));
   } catch (e) {
     fail(e);
   } finally {
@@ -205,12 +205,12 @@ $("vision").onclick = async () => {
     input.focus();
   }
 };
-$("stop").onclick = () => sky.send("stop");
+$("stop").onclick = () => anydive.send("stop");
 document.onkeydown = (e) => {
   if (e.isComposing) return;
   if (e.key === "Escape") {
     if (!$("settings").hidden) $("back").click();
-    else sky.send("hide");
+    else anydive.send("hide");
   }
 };
 function capture() {
@@ -227,7 +227,7 @@ function capture() {
     }
     display = s;
     s.getVideoTracks()[0].onended = () => {
-      if (s === display) sky.send("stop");
+      if (s === display) anydive.send("stop");
     };
     video.srcObject = s;
     await video.play();
@@ -273,7 +273,7 @@ async function media(kind, arg) {
   );
   return kind === "crop" ? c.toDataURL() : c.toDataURL("image/jpeg", 0.78);
 }
-sky.on("ui", async (name, data) => {
+anydive.on("ui", async (name, data) => {
   switch (name) {
     case "desktopPermissions":
       await desktopPermissions(data === true);
@@ -320,9 +320,9 @@ sky.on("ui", async (name, data) => {
       break;
     case "media":
       try {
-        sky.send("result", data.id, await media(data.kind, data.arg));
+        anydive.send("result", data.id, await media(data.kind, data.arg));
       } catch (e) {
-        sky.send("result", data.id, null, e.message);
+        anydive.send("result", data.id, null, e.message);
       }
   }
 });

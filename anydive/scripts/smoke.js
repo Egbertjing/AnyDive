@@ -129,7 +129,7 @@ app
     await run('$("tabOptions").click()');
     assert.equal(await run('$("shareControls").checked'), false);
     assert.equal(
-      await run('sky.invoke("settings").then(p=>p.shareControls)'),
+      await run('anydive.invoke("settings").then(p=>p.shareControls)'),
       false,
     );
     assert.equal(
@@ -140,7 +140,7 @@ app
       '$("pointerMode").value="controller"; $("pointerMode").onchange()',
     );
     assert.equal(
-      await run('sky.invoke("settings").then(p=>p.pointerMode)'),
+      await run('anydive.invoke("settings").then(p=>p.pointerMode)'),
       "controller",
     );
     assert.equal(
@@ -158,7 +158,7 @@ app
       await wait(50);
     assert(bar.getBounds().height > 300);
     await check("window.innerWidth === 480");
-    if (process.env.SKY_TEST_IMAGES)
+    if (process.env.ANYDIVE_TEST_IMAGES)
       fs.writeFileSync(
         require("node:path").join(dir, "anydive-connect.png"),
         (await bar.webContents.capturePage()).toPNG(),
@@ -301,7 +301,7 @@ app
     await run('$("key").value="fake-test";$("settings").requestSubmit()');
     await check('!$("permissionPage").hidden');
     await wait(150);
-    if (process.env.SKY_TEST_IMAGES)
+    if (process.env.ANYDIVE_TEST_IMAGES)
       fs.writeFileSync(
         require("node:path").join(dir, "anydive-perms.png"),
         (await bar.webContents.capturePage()).toPNG(),
@@ -325,7 +325,10 @@ app
     await run('$("modeBadge").onclick()');
     await check('!$("optionsPage").hidden && $("dryRun").checked');
     await run('$("dryRun").checked=false; $("dryRun").onchange()');
-    assert.equal(await run('sky.invoke("settings").then(p=>p.dryRun)'), false);
+    assert.equal(
+      await run('anydive.invoke("settings").then(p=>p.dryRun)'),
+      false,
+    );
     await run('$("back").click()');
     const t = performance.now();
     await send("label Hello");
@@ -431,17 +434,20 @@ app
     await run('$("settings").requestSubmit();$("settings").requestSubmit()');
     await check('$("settings").hidden');
     assert.equal(
-      await run('sky.invoke("settings").then(p=>p.provider)'),
+      await run('anydive.invoke("settings").then(p=>p.provider)'),
       "ollama",
     );
     assert.equal(
-      await run('sky.invoke("settings").then(p=>p.models.ollama)'),
+      await run('anydive.invoke("settings").then(p=>p.models.ollama)'),
       "qwen3-vl:8b-instruct",
     );
     await check('input.lang==="ar" && input.placeholder.includes("مرر")');
-    assert.equal(await run('sky.invoke("settings").then(p=>p.language)'), "ar");
     assert.equal(
-      await run('sky.invoke("settings").then(p=>p.pointerMode)'),
+      await run('anydive.invoke("settings").then(p=>p.language)'),
+      "ar",
+    );
+    assert.equal(
+      await run('anydive.invoke("settings").then(p=>p.pointerMode)'),
       "controller",
     );
     assert(!overlay.isVisible());
@@ -608,7 +614,7 @@ app
       return { capture: false, rate };
     });
     await run(
-      'sky.invoke("save",{provider:"chatgpt",model:"test-model",preferences:"",language:"auto",autoListen:true})',
+      'anydive.invoke("save",{provider:"chatgpt",model:"test-model",preferences:"",language:"auto",autoListen:true})',
     );
     const loaded = new Promise((resolve) =>
       bar.webContents.once("did-finish-load", resolve),
@@ -632,7 +638,7 @@ app
     await check("!voice && !stream && !context");
     await run("beginVoice()");
     await run("window.abortOld(); window.oldStart");
-    await run('sky.invoke("settings")');
+    await run('anydive.invoke("settings")');
     await check('voice && stream && context?.state==="running"');
     await run('$("stop").click()');
     await check("!voice && !stream && !context");
@@ -746,7 +752,7 @@ app
         'prefs.visionEnabled && $("vision").getAttribute("aria-pressed")==="true" && panel.scrollWidth<=panel.clientWidth',
       );
       assert.equal(
-        await run('sky.invoke("settings").then(p=>p.visionEnabled)'),
+        await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
         true,
       );
       assert.equal(await run("prefs.autoInput"), true);
@@ -757,7 +763,7 @@ app
         "prefs.visionEnabled && prefs.autoInput && panel.scrollWidth<=panel.clientWidth",
       );
       assert.equal(
-        await run('sky.invoke("settings").then(p=>p.autoInput)'),
+        await run('anydive.invoke("settings").then(p=>p.autoInput)'),
         true,
       );
       const { DeepSeekVision } = require("../app/deepseek");
@@ -828,11 +834,11 @@ app
       }
       await run('$("vision").onclick()');
       assert.equal(
-        await run('sky.invoke("settings").then(p=>p.visionEnabled)'),
+        await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
         false,
       );
       assert.equal(
-        await run('sky.invoke("settings").then(p=>p.autoInput)'),
+        await run('anydive.invoke("settings").then(p=>p.autoInput)'),
         false,
       );
     } finally {

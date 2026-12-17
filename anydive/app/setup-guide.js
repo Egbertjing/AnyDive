@@ -75,8 +75,8 @@ async function suggest(route, choice) {
         const [models, local] = await Promise.all([
           selected() === id && choices.length
             ? choices
-            : sky.invoke("account", false).catch(() => []),
-          sky.invoke("gatewayModels", id),
+            : anydive.invoke("account", false).catch(() => []),
+          anydive.invoke("gatewayModels", id),
         ]);
         model = (
           models.find((m) => m.id === "gpt-6.1-terra") ||
@@ -89,7 +89,7 @@ async function suggest(route, choice) {
           "Whisper keeps audio here. ChatGPT receives text and screenshots for requests that need a model. Plan limits apply.",
         );
       } else {
-        const local = await sky.invoke("localSetup");
+        const local = await anydive.invoke("localSetup");
         id = choice || providers.find((p) => local[p]) || "ollama";
         model = local[id];
         speech = local.speech;

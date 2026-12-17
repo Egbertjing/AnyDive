@@ -56,7 +56,7 @@ const done = (turn, steps) => ({
 });
 test("fast path uses exact commands and preserves literal content", () => {
   assert.equal(local("Open my Calendar").text, "calendar");
-  assert.equal(local("type Hi, Sky!").text, "Hi, Sky!");
+  assert.equal(local("type Hi, AnyDive!").text, "Hi, AnyDive!");
   assert.equal(local("scroll up 200").dy, -200);
   assert.equal(local("open mail and find lunch"), undefined);
   assert.equal(local("open constructor"), undefined);

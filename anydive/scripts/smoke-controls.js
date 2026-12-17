@@ -41,7 +41,7 @@ module.exports = async function checkControls(bar) {
       assert(panel, "Approval panel did not appear");
       assert.equal(
         await panel.webContents.executeJavaScript(
-          '!!(document.getElementById("preview").naturalWidth && document.getElementById("details").textContent.includes("Test button") && !window.sky)',
+          '!!(document.getElementById("preview").naturalWidth && document.getElementById("details").textContent.includes("Test button") && !window.anydive)',
         ),
         true,
       );

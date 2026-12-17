@@ -1,37 +1,23 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Existing profiles use the full product name for Keychain, an uppercase
-// prefix for settings and a shortened prefix for the signing override.
-// Keep all pre-AnyDive lookups here. New profiles and files use AnyDive.
-const [family, product] = ["Sky", "Weave"];
-const legacyService = family + product;
-const legacyGrammar = legacyService.toUpperCase() + "_DSL_GRAMMAR";
-const legacySigning = (family + product[0]).toUpperCase() + "_SIGN_IDENTITY";
-
 function signingIdentity(env, dist) {
-  const requested = env.ANYDIVE_SIGN_IDENTITY || env[legacySigning];
-  if (requested) return requested;
-  for (const name of ["anydive", legacyService.toLowerCase()]) {
-    const file = path.join(dist, "." + name + "-identity");
-    if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
-  }
-  return "";
+  if (env.ANYDIVE_SIGN_IDENTITY) return env.ANYDIVE_SIGN_IDENTITY;
+  const file = path.join(dist, ".anydive-identity");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : "";
 }
 
 function applyEnvironment(env) {
-  for (const name of [
-    "MODEL",
-    "STUDIO_PORT",
-    "OLLAMA_PORT",
-    "WHISPER_PORT",
-    "MINICPM_PORT",
+  // Keep the upstream Studio settings explicit. Local values take priority.
+  for (const [source, target] of [
+    ["OPENSKY_MODEL", "ANYDIVE_MODEL"],
+    ["OPENSKY_STUDIO_PORT", "ANYDIVE_STUDIO_PORT"],
+    ["OPENSKY_OLLAMA_PORT", "ANYDIVE_OLLAMA_PORT"],
+    ["OPENSKY_WHISPER_PORT", "ANYDIVE_WHISPER_PORT"],
+    ["OPENSKY_MINICPM_PORT", "ANYDIVE_MINICPM_PORT"],
   ]) {
-    const old = env["OPENSKY_" + name];
-    if (old !== undefined) env["ANYDIVE_" + name] ??= old;
+    if (env[source] !== undefined) env[target] ??= env[source];
   }
-  if (env[legacyGrammar] !== undefined)
-    env.ANYDIVE_DSL_GRAMMAR ??= env[legacyGrammar];
   if (
     env.ANYDIVE_CUSTOM_API_KEY === undefined &&
     env.ANYDIVE_CUSTOM_BASE_URL === undefined &&
@@ -43,7 +29,11 @@ function applyEnvironment(env) {
   }
 }
 
-function useExistingStorage(app, platform = process.platform) {
+function useExistingStorage(
+  app,
+  platform = process.platform,
+  env = process.env,
+) {
   if (!app.isPackaged) return;
   const current = app.getPath("userData");
   const former = path.join(path.dirname(current), "Anydive");
@@ -54,8 +44,11 @@ function useExistingStorage(app, platform = process.platform) {
     app.setPath("userData", dir);
   }
   if (platform !== "darwin") return;
+  // The marker contains no service name. An override applies only to
+  // migrated profiles, before Electron initializes secure storage.
   let name;
-  if (fs.existsSync(path.join(dir, ".legacy-storage"))) name = legacyService;
+  if (fs.existsSync(path.join(dir, ".legacy-storage")))
+    name = env.ANYDIVE_LEGACY_KEYCHAIN_NAME?.trim();
   else if (
     saved(dir) &&
     path.basename(fs.realpathSync.native(dir)) === "Anydive"
