@@ -267,7 +267,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 ## 贡献者
 
-JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、Caoyuan Ma、Taiqiang Wu、Xuehui Wang、Wenqi Shao（负责人）、Jiaqi Wang
+JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、Caoyuan Ma、Taiqiang Wu、Xuehui Wang、Wenqi Shao（Lead）、Jiaqi Wang
 
 通讯邮箱：shaowenqi.6@jd.com、wangjiaqi@jd.com
 
