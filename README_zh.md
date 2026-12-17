@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Any OS. Any device. CUA and RUA. One unified framework.</strong><br>
+  <strong>电脑操作与机器人控制的统一框架</strong><br>
   用语音实时操作电脑、指挥机器人。执行过程中，随时可以打断、改口或继续。
 </p>
 
@@ -22,7 +22,7 @@
 
 https://github.com/user-attachments/assets/124c2957-7669-4ac8-a769-6c9ccf7e65ea
 
-[AnyDive Windows 版演示视频](docs/media/AnyDive-Full.mp4) · [机械臂操作电脑](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Mac 安装包校验](artifacts/anydive-macos-arm64/)
+[AnyDive 整体演示视频](docs/media/AnyDive-Full.mp4) · [机械臂操作电脑](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Mac 安装包校验](artifacts/anydive-macos-arm64/)
 
 ## 功能对比
 
@@ -51,7 +51,7 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 | **用语音指挥仿真机器人**，让单臂或双臂抓取、移动和摆放物体 | [RUA ① · LIBERO 与 RoboDojo](#rua-manipulation) | Linux 仿真服务 + 浏览器 |
 | **让机器人操作电脑**，用仿真键鼠控制 Ubuntu，执行途中也能调整指令 | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU 服务器 + 浏览器 |
 
-目前可用的桌面客户端支持 Apple Silicon Mac，可独立运行。两套 RUA 演示运行在仿真服务器上，通过浏览器控制。
+目前提供下载的桌面版适用于搭载 Apple 芯片的 Mac。RUA 演示在仿真主机上运行，可通过浏览器控制。
 
 <a id="anydive-macos"></a>
 
@@ -162,7 +162,7 @@ curl -fsS http://127.0.0.1:18766/health
 
 [观看 ROSWorld 演示](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [环境安装](benchmarks/sim/rosworld/README.md#安装环境) · [机械臂与相机配置](benchmarks/sim/rosworld/rosworld.yaml)
 
-ROSWorld 把 Ubuntu 虚拟机的桌面显示在仿真显示器上。你和模型看到同一张四宫格画面，模型根据画面移动机械臂，机械臂碰到模拟鼠标或按下键帽后，虚拟机才收到输入。操作对象是虚拟机里的桌面，你的 Mac 只负责显示控制台。
+ROSWorld 把 Ubuntu 虚拟机的桌面显示在仿真显示器上。你和模型看到同一张四宫格画面，模型根据画面移动机械臂，机械臂碰到模拟鼠标或按下键帽后，虚拟机才收到输入。操作对象是虚拟机里的桌面，你可以通过浏览器控制台下发指令。
 
 ### 启动 ROSWorld · 8774
 
@@ -240,8 +240,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
-      <sub>◷ 即将推出</sub><br>
-      <a href="docs/media/AnyDive-Full.mp4">观看演示</a>
+      <sub>◷ 即将推出</sub>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>

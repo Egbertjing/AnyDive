@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Any OS. Any device. CUA and RUA. One unified framework.</strong><br>
+  <strong>One framework for computer-use and robot-use agents.</strong><br>
   Control computers and robots by voice in real time. Interrupt, correct or continue at any point.
 </p>
 
@@ -22,7 +22,7 @@
 
 https://github.com/user-attachments/assets/124c2957-7669-4ac8-a769-6c9ccf7e65ea
 
-[AnyDive for Windows · Demo video](docs/media/AnyDive-Full.mp4) · [Robot at the keyboard](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Verify the Mac installer](artifacts/anydive-macos-arm64/)
+[AnyDive project demo](docs/media/AnyDive-Full.mp4) · [Robot at the keyboard](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Verify the Mac installer](artifacts/anydive-macos-arm64/)
 
 ## Feature comparison
 
@@ -51,7 +51,7 @@ AnyDive brings **Computer-Use Agents (CUA)** and **Robot-Use Agents (RUA)** into
 | **Guide simulated robots by voice** as they reach, grasp and move objects with one or two arms | [RUA ① · LIBERO and RoboDojo](#rua-manipulation) | Linux simulation host and a browser |
 | **Let a robot operate a computer** using a simulated mouse and keyboard, and change its instructions mid-task | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU server and a browser |
 
-The standalone desktop app currently runs on Apple Silicon Macs. Both RUA demos run on a simulation server that you control from a browser.
+The downloadable desktop build is for Macs with Apple silicon. The RUA demos run on simulation hosts and are controlled through a browser.
 
 <a id="anydive-macos"></a>
 
@@ -162,7 +162,7 @@ Open the [RoboDojo console](http://localhost:8773). The example starts in the se
 
 [Watch the ROSWorld demo](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Installation](benchmarks/sim/rosworld/README.md#installation) · [Robot and camera configuration](benchmarks/sim/rosworld/rosworld.yaml)
 
-ROSWorld displays an Ubuntu virtual machine on a simulated monitor. You and the model see the same four camera views. The model guides the arm by sight. The virtual machine receives input when the arm moves the simulated mouse or presses a key. Your Mac only displays the console.
+ROSWorld displays an Ubuntu virtual machine on a simulated monitor. You and the model see the same four camera views. The model guides the arm by sight. The virtual machine receives input when the arm moves the simulated mouse or presses a key. You interact with the demo through the browser console.
 
 ### Start ROSWorld · 8774
 
@@ -240,8 +240,7 @@ Use the `.venv` created above from the repository root. The first command tests 
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
-      <sub>◷ Coming soon</sub><br>
-      <a href="docs/media/AnyDive-Full.mp4">Watch the demo</a>
+      <sub>◷ Coming soon</sub>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
