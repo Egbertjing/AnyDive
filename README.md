@@ -263,9 +263,12 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 <h2 id="community">Community</h2>
 
-<p>Scan this QR code with WeChat before December 24, 2026 to join AnyDive Discussion Group 1.</p>
+<p>Scan either QR code with WeChat to join AnyDive Discussion Group 1 or 2 before December 24, 2026.</p>
 
-<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
+<p>
+  <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
+  <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 2"></a>
+</p>
 
 ## Contributors
 
