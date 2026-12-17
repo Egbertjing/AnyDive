@@ -1296,35 +1296,43 @@ function translate(locale, text, values = {}) {
   );
 }
 
-const staticUI = new WeakMap();
+const staticText = new WeakMap();
+const staticAttrs = new WeakMap();
 function translateDocument(doc, locale) {
   doc.documentElement.lang = locale;
-  let render = staticUI.get(doc);
-  if (!render) {
-    render = [];
-    staticUI.set(doc, render);
-    const nodes = doc.createTreeWalker(doc.body, 4);
-    for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-      if (node.parentElement?.closest("script, style")) continue;
-      const source = node.data,
-        key = source.trim().replace(/\s+/g, " ");
-      if (!key) continue;
-      render.push((lang) => {
-        const value = translate(lang, key);
-        node.data = value === key ? source : value;
-      });
-    }
-    for (const element of doc.querySelectorAll(
-      "[title], [aria-label], [placeholder], optgroup[label]",
-    )) {
-      for (const attr of ["title", "aria-label", "placeholder", "label"]) {
-        if (!element.hasAttribute(attr)) continue;
-        const key = element.getAttribute(attr);
-        render.push((lang) => element.setAttribute(attr, translate(lang, key)));
+  const nodes = doc.createTreeWalker(doc.body, 4);
+  for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+    if (node.parentElement?.closest("script, style")) continue;
+    const source = node.data;
+    let record = staticText.get(node);
+    if (!record || record.rendered !== source) {
+      const key = source.trim().replace(/\s+/g, " ");
+      if (!key) {
+        staticText.delete(node);
+        continue;
       }
+      record = { key, source };
+      staticText.set(node, record);
+    }
+    const value = translate(locale, record.key);
+    node.data = value === record.key ? record.source : value;
+    record.rendered = node.data;
+  }
+  for (const element of doc.querySelectorAll(
+    "[title], [aria-label], [placeholder], optgroup[label]",
+  )) {
+    let record = staticAttrs.get(element);
+    if (!record) staticAttrs.set(element, (record = {}));
+    for (const attr of ["title", "aria-label", "placeholder", "label"]) {
+      if (!element.hasAttribute(attr)) continue;
+      const source = element.getAttribute(attr),
+        saved = record[attr];
+      if (!saved || saved.rendered !== source)
+        record[attr] = { key: source, source };
+      element.setAttribute(attr, translate(locale, record[attr].key));
+      record[attr].rendered = element.getAttribute(attr);
     }
   }
-  for (const update of render) update(locale);
 }
 
 let uiLanguage = "en";

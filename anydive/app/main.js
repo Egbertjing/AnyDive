@@ -333,6 +333,17 @@ ipcMain.handle("pointerMode", (_, mode) => {
   config = next;
 });
 const previewing = () => config.dryRun !== false;
+ipcMain.handle("interfaceLanguage", (_, value) => {
+  if (value !== "en" && value !== "zh-Hans")
+    throw Error("Unsupported interface language.");
+  const next = { ...config, interfaceLanguage: value };
+  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+  config = next;
+  if (locale !== value) {
+    locale = value;
+    updateTrayMenu();
+  }
+});
 ipcMain.handle("dryRun", (event, enabled) => {
   if (
     typeof enabled !== "boolean" ||
