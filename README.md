@@ -222,31 +222,36 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 ## Roadmap
 
-- [x] **AnyDive for macOS** · [Apple silicon installer](artifacts/anydive-macos-arm64/)
-
-### Coming soon
-
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Mobile</strong><br>
-      <a href="mobile_anydive/README.md">Android remote control</a>
+    <td align="center" width="25%">
+      <img src="https://cdn.simpleicons.org/apple/808890" width="36" height="36" alt=""><br>
+      <strong>macOS</strong><br>
+      <sub>✓ Available</sub><br>
+      <a href="artifacts/anydive-macos-arm64/">Apple silicon installer</a>
     </td>
-    <td align="center" width="34%">
+    <td align="center" width="25%">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
+      <strong>Mobile</strong><br>
+      <sub>◷ Coming soon</sub><br>
+      <a href="mobile_anydive/README.md">Android guide</a>
+    </td>
+    <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Windows</strong><br>
+      <strong>Windows</strong><br>
+      <sub>◷ Coming soon</sub><br>
       <a href="docs/media/AnyDive-Full.mp4">Watch the demo</a>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Linux</strong><br>
+      <strong>Linux</strong><br>
+      <sub>◷ Coming soon</sub><br>
       <a href="anydive/docs/linux.md">Build from source</a>
     </td>
   </tr>
   <tr>
-    <td colspan="3" align="center">
+    <td colspan="4" align="center">
       <strong>🎙️ Full-duplex voice model</strong><br>
       We’re building a model that listens while it speaks, so you can interrupt and redirect it as in the demo.
     </td>

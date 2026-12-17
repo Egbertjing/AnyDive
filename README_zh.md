@@ -222,31 +222,36 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 ## 开发计划
 
-- [x] **AnyDive macOS 版** · [Apple 芯片版安装包](artifacts/anydive-macos-arm64/)
-
-### 即将推出
-
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Mobile</strong><br>
-      <a href="mobile_anydive/README.md">Android 远程控制</a>
+    <td align="center" width="25%">
+      <img src="https://cdn.simpleicons.org/apple/808890" width="36" height="36" alt=""><br>
+      <strong>macOS</strong><br>
+      <sub>✓ 已发布</sub><br>
+      <a href="artifacts/anydive-macos-arm64/">Apple 芯片版安装包</a>
     </td>
-    <td align="center" width="34%">
+    <td align="center" width="25%">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
+      <strong>Mobile</strong><br>
+      <sub>◷ 即将推出</sub><br>
+      <a href="mobile_anydive/README.md">Android 指南</a>
+    </td>
+    <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Windows</strong><br>
+      <strong>Windows</strong><br>
+      <sub>◷ 即将推出</sub><br>
       <a href="docs/media/AnyDive-Full.mp4">观看演示</a>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
-      <strong>AnyDive-Linux</strong><br>
+      <strong>Linux</strong><br>
+      <sub>◷ 即将推出</sub><br>
       <a href="anydive/docs/linux.md">从源码构建</a>
     </td>
   </tr>
   <tr>
-    <td colspan="3" align="center">
+    <td colspan="4" align="center">
       <strong>🎙️ 全双工语音模型</strong><br>
       我们正在开发一款能边说边听的模型，让你像演示中那样，随时打断机器人、调整指令。
     </td>
