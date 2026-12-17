@@ -256,9 +256,9 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 <h2 id="community">微信交流群</h2>
 
-<p>用微信扫描二维码加入 AnyDive 交流群。二维码有效期见图。</p>
+<p>使用微信扫码加入 AnyDive 交流群 1。二维码在 2026 年 12 月 24 日前有效。</p>
 
-<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="260" alt="AnyDive 交流群 1 微信入群二维码"></a>
+<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="AnyDive 交流群 1 微信入群二维码"></a>
 
 ## 致谢
 

@@ -6,10 +6,8 @@ const folder = "dist/live",
   bundle = path.resolve(folder, "mac-" + process.arch, "AnyDive.app");
 const pin = "dist/.anydive-identity";
 fs.mkdirSync("dist", { recursive: true });
-const savedPin = fs.existsSync(pin) ? pin : "dist/.skyweave-identity";
-const pinned = fs.existsSync(savedPin)
-  ? fs.readFileSync(savedPin, "utf8").trim()
-  : "";
+const { signingIdentity } = require("../app/compatibility");
+const requested = signingIdentity(process.env, "dist");
 const identities = execFileSync(
   "/usr/bin/security",
   ["find-identity", "-v", "-p", "codesigning"],
@@ -19,8 +17,6 @@ const matches = Array.from(
   identities.matchAll(/\b([A-F0-9]{40}) "([^"]+)"/gi),
   (m) => ({ sha: m[1], name: m[2] }),
 );
-const requested =
-  process.env.ANYDIVE_SIGN_IDENTITY || process.env.SKYW_SIGN_IDENTITY || pinned;
 const candidates = matches.filter((m) =>
   m.name.startsWith("Developer ID Application:"),
 );

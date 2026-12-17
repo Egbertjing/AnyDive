@@ -12,7 +12,8 @@ cp ../web/{app.js,pcm.js,style.css,index.html} "$out/assets/"
 aapt2 compile --dir res -o "$out/res.zip"
 aapt2 link -I "$jar" --manifest AndroidManifest.xml -A "$out/assets" -o "$out/base.apk" "$out/res.zip"
 javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$out/classes" MainActivity.java
-d8 --min-api 26 --lib "$jar" --output "$out" "$out"/classes/org/masslab/anydive/*.class
+jar cf "$out/classes.jar" -C "$out/classes" .
+d8 --min-api 26 --lib "$jar" --output "$out" "$out/classes.jar"
 (cd "$out" && zip -q base.apk classes.dex)
 zipalign -f -p 4 "$out/base.apk" "$out/aligned.apk"
 key=".build/local.jks"

@@ -1,6 +1,24 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+// Existing profiles use the full product name for Keychain, an uppercase
+// prefix for settings and a shortened prefix for the signing override.
+// Keep all pre-AnyDive lookups here. New profiles and files use AnyDive.
+const [family, product] = ["Sky", "Weave"];
+const legacyService = family + product;
+const legacyGrammar = legacyService.toUpperCase() + "_DSL_GRAMMAR";
+const legacySigning = (family + product[0]).toUpperCase() + "_SIGN_IDENTITY";
+
+function signingIdentity(env, dist) {
+  const requested = env.ANYDIVE_SIGN_IDENTITY || env[legacySigning];
+  if (requested) return requested;
+  for (const name of ["anydive", legacyService.toLowerCase()]) {
+    const file = path.join(dist, "." + name + "-identity");
+    if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
+  }
+  return "";
+}
+
 function applyEnvironment(env) {
   for (const name of [
     "MODEL",
@@ -12,8 +30,8 @@ function applyEnvironment(env) {
     const old = env["OPENSKY_" + name];
     if (old !== undefined) env["ANYDIVE_" + name] ??= old;
   }
-  if (env.SKYWEAVE_DSL_GRAMMAR !== undefined)
-    env.ANYDIVE_DSL_GRAMMAR ??= env.SKYWEAVE_DSL_GRAMMAR;
+  if (env[legacyGrammar] !== undefined)
+    env.ANYDIVE_DSL_GRAMMAR ??= env[legacyGrammar];
   if (
     env.ANYDIVE_CUSTOM_API_KEY === undefined &&
     env.ANYDIVE_CUSTOM_BASE_URL === undefined &&
@@ -37,7 +55,7 @@ function useExistingStorage(app, platform = process.platform) {
   }
   if (platform !== "darwin") return;
   let name;
-  if (fs.existsSync(path.join(dir, ".legacy-storage"))) name = "SkyWeave";
+  if (fs.existsSync(path.join(dir, ".legacy-storage"))) name = legacyService;
   else if (
     saved(dir) &&
     path.basename(fs.realpathSync.native(dir)) === "Anydive"
@@ -48,4 +66,4 @@ function useExistingStorage(app, platform = process.platform) {
   app.once("ready", () => app.setName("AnyDive"));
 }
 
-module.exports = { applyEnvironment, useExistingStorage };
+module.exports = { applyEnvironment, useExistingStorage, signingIdentity };

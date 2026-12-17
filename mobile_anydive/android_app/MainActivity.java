@@ -1,4 +1,4 @@
-package org.masslab.anydive;
+package app.anydive.mobile;
 
 import android.Manifest;
 import android.app.Activity;
