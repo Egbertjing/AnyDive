@@ -25,6 +25,9 @@ import franka_stream
 
 
 
+BRAND_ASSETS = ('/anydive-dark.svg', '/anydive-icon.svg')
+BRAND_MEDIA = Path(__file__).resolve().parents[3] / 'docs' / 'media'
+
 SCHEMA = {'probe': ('x', 'y', 'z')}
 ENVIRONMENT = """Probe state is displacement since the start of this instruction. Each action is relative to the current position.
 In TOP, +x is right and +y is up. +z is away from the desk.
@@ -214,6 +217,8 @@ class LiveDemo:
         if path in {'/', '/i18n.js', '/pcm.js', '/voice.js'}:
             name = 'demo.html' if path == '/' else path[1:]
             return web.FileResponse(Path(__file__).with_name(name), headers=headers)
+        if path in BRAND_ASSETS:
+            return web.FileResponse(BRAND_MEDIA / path[1:], headers=headers)
         if path == '/eye':
             with self.lock:
                 frame = self.frame
@@ -298,7 +303,7 @@ class LiveDemo:
             key = read_key(os.getenv('ANYDIVE_KEY_FILE'))
             self.cloud = session(key)
         app = web.Application()
-        for path in ('/', '/i18n.js', '/state', '/eye', '/frames', '/voice', '/pcm.js', '/voice.js'):
+        for path in ('/', '/i18n.js', '/state', '/eye', '/frames', '/voice', '/pcm.js', '/voice.js', *BRAND_ASSETS):
             app.router.add_get(path, self.serve)
         app.router.add_post('/instruction', self.serve)
         app.router.add_post('/clear', self.serve)

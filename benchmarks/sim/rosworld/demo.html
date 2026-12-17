@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-message="ROSWorld · Live robot control">ROSWorld · Live robot control</title>
+<link rel="icon" type="image/svg+xml" href="/anydive-icon.svg">
 <style>
 :root {color-scheme:dark;--bg:#101220;--panel:#191c30;--inset:#131629;--line:#333950;--text:#f7f3ed;--muted:#adb4cd;--mint:#93efd3;--blue:#b5beff;--amber:#ffd090;--red:#ffaaa5;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
 * {box-sizing:border-box}
@@ -10,7 +11,9 @@ body {margin:0 auto;max-width:1680px;padding:1.2rem clamp(.8rem,2.5vw,2.5rem);ba
 h1,h2,p,figure,ol {margin:0} h1 {font-size:clamp(1.35rem,2.8vw,2.15rem);letter-spacing:-.035em} h2 {font-size:.97rem}
 header,.bar,.metrics,form,.tabs {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
 header,.bar {justify-content:space-between} header {margin-bottom:1rem}
-.brand {display:flex;align-items:center;gap:.85rem} .mark {display:grid;place-items:center;width:2.6rem;height:2.6rem;border-radius:10px;background:var(--mint);color:var(--bg);font:bold 1rem var(--mono)}
+.brand {display:flex;align-items:center;gap:clamp(.65rem,1.2vw,1rem);min-width:0}
+.brand-logo {display:block;width:clamp(6rem,10vw,9rem);height:auto;flex:none}
+.brand-title {border-left:1px solid var(--line);padding-left:clamp(.65rem,1.2vw,1rem)}
 .eyebrow,.metric dt {color:var(--muted);font:600 .72rem/1.35 var(--mono);letter-spacing:.075em;text-transform:uppercase}
 .metrics {margin:0} .metric {padding:.38rem .7rem;border-left:1px solid var(--line)} .metric dd {margin:.2rem 0 0;color:var(--mint);font:.86rem var(--mono);overflow-wrap:anywhere}
 main {display:grid;grid-template-columns:minmax(0,2.45fr) minmax(290px,1fr);gap:.85rem;align-items:start}
@@ -81,7 +84,10 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 }
 </style>
 <header>
-  <div class="brand"><span class="mark" aria-hidden="true">RW</span><div><p class="eyebrow">AnyDive / ROSWorld</p><h1 data-message="Live robot control">Live robot control</h1></div></div>
+  <div class="brand">
+    <img class="brand-logo" src="/anydive-dark.svg" alt="AnyDive" width="886" height="196">
+    <div class="brand-title"><p class="eyebrow">ROSWorld</p><h1 data-message="Live robot control">Live robot control</h1></div>
+  </div>
   <dl class="metrics">
     <div class="metric"><dt data-message="Decision model">Decision model</dt><dd id="model-name">—</dd></div>
     <div class="metric"><dt data-message="Observed frame rate">Observed frame rate</dt><dd id="frame-rate">—</dd></div>
