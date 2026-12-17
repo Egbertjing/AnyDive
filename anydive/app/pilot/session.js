@@ -2,7 +2,7 @@ const { Memory, excerpt } = require("./memory");
 const { Transport } = require("./transport");
 const { parse, instructions } = require("./dsl");
 const { CommandStream } = require("./stream");
-const { execute } = require("./execute");
+const { execute, sendsInput } = require("./execute");
 const { PointerAlignmentError } = require("../input-guard");
 function options(p = {}) {
   const integer = (v, d, max) =>
@@ -100,7 +100,11 @@ class Pilot {
   }
   controls(display) {
     const ctx = this.env.controls(display);
-    return { ...ctx, hesitating: () => performance.now() < this.holdUntil };
+    return {
+      ...ctx,
+      checkTarget: ctx.checkTarget ?? this.env.firstWindow?.check,
+      hesitating: () => performance.now() < this.holdUntil,
+    };
   }
   listen() {
     if (this.listening) return;
@@ -225,6 +229,7 @@ class Pilot {
     const correctionLimit = env.correctionLimit ?? 1;
     let output,
       region,
+      guardedBatch,
       spent = 0,
       corrections = 0;
     const finish = (answer) => {
@@ -258,6 +263,14 @@ class Pilot {
         c.status("Looking…");
         const frame = await cap.frame(region, combined);
         combined.throwIfAborted();
+        // A streamed prefix and its suffix can use separate controls. Keep
+        // both guarded until the full input batch has a fresh, valid frame.
+        if (env.firstWindow) {
+          if (!frame.images?.[0])
+            throw Error("Could not capture the main display.");
+          env.firstWindow.check();
+          if (guardedBatch === env.firstWindow) env.firstWindow = null;
+        }
         region = null;
         const times = {
           model: c.model,
@@ -388,6 +401,8 @@ class Pilot {
         if (
           c.model === "gpt-6.1-sol" &&
           times.tier === "default" &&
+          r.usage?.input_tokens != null &&
+          r.usage?.output_tokens != null &&
           times.input <= 272000
         ) {
           times.cost =
@@ -530,6 +545,8 @@ class Pilot {
           }
           if (last.action === "inspect") region = last;
           cap.fence();
+          if (env.firstWindow && steps.some(sendsInput))
+            guardedBatch = env.firstWindow;
           corrections = 0;
           trace("executed");
         } catch (error) {

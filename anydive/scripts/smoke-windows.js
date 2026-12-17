@@ -56,6 +56,28 @@ async function snapshot(win, file) {
   fs.writeFileSync(path.join(out, file + ".png"), shot.toPNG());
 }
 const handoff = "Sample handoff. 交接完成。";
+function desktopCall(commands) {
+  return Response.json({
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          role: "assistant",
+          tool_calls: [
+            {
+              id: require("node:crypto").randomUUID(),
+              type: "function",
+              function: {
+                name: "desktop",
+                arguments: JSON.stringify({ commands }),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+}
 const simulateMiss = !process.argv.includes("--native");
 let calls = 0,
   preview = true,
@@ -108,6 +130,7 @@ global.fetch = async (url, options) => {
     assert.equal(url, base + "/chat/completions");
     const request = JSON.parse(options.body),
       content = request.messages.at(-1).content;
+    assert.equal(request.tools[0].function.name, "desktop");
     const frame = nativeImage.createFromDataURL(content.at(-1).image_url.url);
     assert(!frame.isEmpty());
     const { width, height } = frame.getSize();
@@ -118,13 +141,13 @@ global.fetch = async (url, options) => {
       assert(!options.headers.Authorization);
       // A synchronous reply would finish before the first takeover check.
       await wait(180);
+      if (invalidBatch)
+        return desktopCall('click 120,320\ntype "hello"\ndone "submitted"');
       return Response.json({
         choices: [
           {
             message: {
-              content: invalidBatch
-                ? 'click 120,320\ntype "hello"\ndone "submitted"'
-                : 'done "Desktop seen"',
+              content: "Desktop seen",
               role: "assistant",
             },
             finish_reason: "stop",
@@ -211,14 +234,7 @@ global.fetch = async (url, options) => {
       assert.equal(history.at(-1).completed, 3);
       assert(!JSON.stringify(history).includes("999,999"));
     }
-    return Response.json({
-      choices: [
-        {
-          message: { content: contentText, role: "assistant" },
-          finish_reason: "stop",
-        },
-      ],
-    });
+    return desktopCall(contentText);
   } catch (e) {
     failure = e;
     throw e;

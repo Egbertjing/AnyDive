@@ -127,18 +127,21 @@ async function readMessage(
   }
 
   const message = { role: "assistant", content: null };
-  let call, generation;
+  let call,
+    generation,
+    finished = false;
   for await (const chunk of events(response.body, signal)) {
     signal?.throwIfAborted();
     if (chunk?.error != null || chunk?.type === "error")
       throw Error("The model stream failed.");
     if (!Array.isArray(chunk?.choices)) invalid();
-    if (chunk.usage) onUsage?.(chunk.usage);
-    if (!chunk.choices.length) continue;
     if (chunk.id != null) {
       generation ??= chunk.id;
       if (typeof chunk.id !== "string" || generation !== chunk.id) invalid();
     }
+    if (chunk.usage) onUsage?.(chunk.usage);
+    if (!chunk.choices.length) continue;
+    if (finished) invalid();
     const [choice] = chunk.choices;
     if (
       chunk.choices.length !== 1 ||
@@ -195,8 +198,11 @@ async function readMessage(
         throw Error("Unsupported tool request.");
       message.tool_calls = [call];
     } else if (choice.finish_reason !== "stop") invalid();
-    return message;
+    // Some gateways send usage in a final event with an empty choices array.
+    if (!onUsage) return message;
+    finished = true;
   }
+  if (finished) return message;
   throw Error("The model response ended early.");
 }
 

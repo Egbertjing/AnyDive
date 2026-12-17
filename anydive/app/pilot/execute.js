@@ -1,6 +1,12 @@
 const { setTimeout: delay } = require("node:timers/promises");
 const { movedDuringAction } = require("../input-guard");
 const marks = ["box", "label", "highlight", "arrow", "line", "circle", "clear"];
+function sendsInput({ action }) {
+  return (
+    !marks.includes(action) &&
+    !["observe", "display", "inspect", "wait", "sleep"].includes(action)
+  );
+}
 function duration(distance, speed) {
   const time = { fast: 80, balanced: 160, deliberate: 300 }[speed] ?? 160;
   return Math.round(
@@ -211,7 +217,6 @@ async function execute(steps, ctx, signal, receipt) {
       delete receipt.partialCharacters;
       (receipt.durations ??= []).push(Math.round(performance.now() - started));
       receipt.completed++;
-      ctx.completed?.(s);
       receipt.at = Math.round(performance.now());
       if (
         [
@@ -232,4 +237,4 @@ async function execute(steps, ctx, signal, receipt) {
     release();
   }
 }
-module.exports = { execute, duration, location };
+module.exports = { execute, duration, location, sendsInput };

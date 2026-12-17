@@ -70,13 +70,60 @@ function output(message, question, tools) {
   if (typeof text !== "string" || !text.trim() || text.length > 16000)
     invalid();
   text = text.trim();
-  if (question || (!id && tools && !command.test(text)))
+  // In tool mode even a verbatim transcript of commands is just an answer.
+  if (question || (tools && !id))
     return { type: "message", content: [{ type: "output_text", text }] };
   return {
     type: "custom_tool_call",
     name: "desktop",
     call_id: id || randomUUID(),
     ...currentTurn(text),
+  };
+}
+
+function rejectsTools(detail) {
+  const { param, message } = detail?.error ?? {};
+  if (param) return /^(?:tools|tool_choice|parallel_tool_calls)$/i.test(param);
+  const reason = message ?? detail?.detail;
+  if (typeof reason !== "string") return false;
+  const normalized = reason
+    .replace(/[^\w]+/g, " ")
+    .replace(
+      /\b(?:tool_choice|parallel_tool_calls|(?:tool|function)[ _]calling)\b/gi,
+      "tools",
+    );
+  return /\b(?:tools (?:(?:is|are) )?(?:unsupported|not supported|not allowed|not permitted)|(?:does not support|unsupported|unknown|unrecognized) (?:(?:parameter|argument|field) )?tools)\b/i.test(
+    normalized,
+  );
+}
+
+function tokenUsage(usage, request, message) {
+  const valid = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : undefined);
+  const input = valid(usage?.prompt_tokens);
+  const output = valid(usage?.completion_tokens);
+  const reported = valid(usage?.total_tokens);
+  const parts = (input ?? 0) + (output ?? 0);
+  if (reported || (input != null && output != null && parts > 0))
+    return {
+      total_tokens: Math.max(reported ?? 0, parts),
+      input_tokens: input,
+      output_tokens: output,
+    };
+
+  // Without a usable total, reserve one token per UTF-8 byte of text and
+  // a separate allowance per screenshot. Base64 length is not image usage.
+  let images = 0;
+  const text = JSON.stringify(request, (key, value) => {
+    if (key !== "image_url") return value;
+    images++;
+  });
+  return {
+    total_tokens:
+      (input || Buffer.byteLength(text) + images * 4096) +
+      (output || Buffer.byteLength(JSON.stringify(message))),
+    input_tokens: input,
+    output_tokens: output,
+    estimated: true,
   };
 }
 
@@ -106,6 +153,7 @@ class ChatTransport {
     }));
     const limit = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
     const start = performance.now();
+    let request;
     const send = (tools) => {
       limit.throwIfAborted();
       const format = question
@@ -118,6 +166,17 @@ class ChatTransport {
       const rules = question
         ? ""
         : " Verify the requested app is visible and focused before searching or typing. Stop after switching apps or searching. A new screenshot follows automatically. End immediately at the first observe, inspect or display. Never predict later actions or repeat completed actions.";
+      request = {
+        model: base.model,
+        messages: [
+          { role: "system", content: base.instructions + format + rules },
+          ...history,
+        ],
+        ...(tools && {
+          tools: [{ type: "function", function: desktopFunction }],
+          parallel_tool_calls: false,
+        }),
+      };
       return this.request(this.url, {
         method: "POST",
         redirect: "error",
@@ -126,33 +185,18 @@ class ChatTransport {
           "Content-Type": "application/json",
           ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
         },
-        body: JSON.stringify({
-          model: base.model,
-          messages: [
-            { role: "system", content: base.instructions + format + rules },
-            ...history,
-          ],
-          ...(tools && {
-            tools: [{ type: "function", function: desktopFunction }],
-            parallel_tool_calls: false,
-          }),
-        }),
+        body: JSON.stringify(request),
       });
     };
-    let tools = !question && !this.textOnly;
+    let tools =
+      !question && (!this.textOnlyModel || this.textOnlyModel !== base.model);
     let res = await send(tools);
     if (tools && [400, 422].includes(res.status)) {
       const detail = await res.json().catch(() => null);
-      if (
-        /tool|function.call|strict|json.schema/i.test(
-          [detail?.error?.param, detail?.error?.message, detail?.detail].join(
-            " ",
-          ),
-        )
-      ) {
+      if (rejectsTools(detail)) {
         tools = false;
         res = await send(false);
-        if (res.ok) this.textOnly = true;
+        if (res.ok) this.textOnlyModel = base.model;
       }
     }
     if (!res.ok)
@@ -171,22 +215,10 @@ class ChatTransport {
     );
     limit.throwIfAborted();
     times.network = performance.now() - start;
-    if (
-      ![
-        usage?.total_tokens,
-        usage?.prompt_tokens,
-        usage?.completion_tokens,
-      ].every((n) => Number.isSafeInteger(n) && n >= 0)
-    )
-      usage = undefined;
     return {
       status: "completed",
-      usage: {
-        total_tokens: usage?.total_tokens,
-        input_tokens: usage?.prompt_tokens,
-        output_tokens: usage?.completion_tokens,
-      },
       output: [output(message, question, tools)],
+      usage: tokenUsage(usage, request, message),
     };
   }
 }

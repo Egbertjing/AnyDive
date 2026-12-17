@@ -339,10 +339,34 @@ test("chat retries in text mode only on unsupported tool options", async () => {
   status = 400;
   param = "model";
   await assert.rejects(send(), /400/);
+  param = "strict";
+  await assert.rejects(send(), /400/);
   param = "tools";
   assert.equal(decision(await send()).call.input, "click 1,2");
   assert.equal(decision(await send()).call.input, "click 1,2");
-  assert.deepEqual(sent, [true, true, true, false, false]);
+  request.tool_choice = "none";
+  assert.equal(decision(await send()).answer, "click 1,2");
+  delete request.tool_choice;
+  request.model = "another-model";
+  param = "model";
+  await assert.rejects(send(), /400/);
+  assert.deepEqual(sent, [true, true, true, true, false, false, false, true]);
+});
+test("only an explicit tool rejection enables text commands on a 422", async () => {
+  const request = { model: "fixture", instructions: "Windows" };
+  let message = "Unsupported image type in request with tools";
+  const wire = new ChatTransport(base, "", async (_, opts) => {
+    if (JSON.parse(opts.body).tools)
+      return Response.json({ error: { message } }, { status: 422 });
+    return Response.json({
+      choices: [{ finish_reason: "stop", message: { content: "press tab" } }],
+    });
+  });
+  const send = () =>
+    wire.send(request, [], () => [], new AbortController().signal, {});
+  await assert.rejects(send(), /422/);
+  message = "This model does not support function calling.";
+  assert.equal(decision(await send()).call.input, "press tab");
 });
 test("Chat checkpoints preserve screen roles, receipts and answer-only pauses, reject truncated actions", async () => {
   const request = { model: "fixture", instructions: "Windows" };
@@ -372,9 +396,35 @@ test("Chat checkpoints preserve screen roles, receipts and answer-only pauses, r
     wire.send(request, [], checkpoint, new AbortController().signal, {});
   const output = await send();
   assert.equal(output.usage.total_tokens, 50);
-  assert.equal(decision(output).call.input, "click 1,2");
+  assert.equal(decision(output).answer, "click 1,2");
   request.tool_choice = "none";
   assert.equal(decision(await send()).answer, "click 1,2");
   finish = "length";
   await assert.rejects(send());
+});
+test("streamed text remains an answer and includes usage after the finish event", async () => {
+  const data =
+    [
+      {
+        choices: [{ delta: { content: "press enter" }, finish_reason: "stop" }],
+      },
+      { choices: [], usage: { total_tokens: 50 } },
+    ]
+      .map((chunk) => "data: " + JSON.stringify(chunk) + "\n\n")
+      .join("") + "data: [DONE]\n\n";
+  const wire = new ChatTransport(
+    base,
+    "",
+    async () =>
+      new Response(data, { headers: { "Content-Type": "text/event-stream" } }),
+  );
+  const result = await wire.send(
+    { model: "fixture", instructions: "Windows" },
+    [],
+    () => [],
+    new AbortController().signal,
+    {},
+  );
+  assert.equal(result.usage.total_tokens, 50);
+  assert.equal(decision(result).answer, "press enter");
 });
