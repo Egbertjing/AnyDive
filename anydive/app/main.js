@@ -86,7 +86,11 @@ const {
 } = require("./controls/review");
 const {
   pointerMode,
-  movedDuringAction,
+  actionGuard,
+  inputReason,
+  clickPause,
+  watchClicks,
+  movementPause,
   watchMovement,
   alignWindowsPointer,
 } = require("./input-guard");
@@ -588,14 +592,25 @@ function finish(message) {
 }
 const cursor = () =>
   driver.hypr ? driver.cursor() : screen.getCursorScreenPoint();
-let monitor;
+const takeover = () => inputReason(driver, bar.isFocused());
+let monitor, waitingInput;
 function disarm() {
   clearInterval(monitor);
   monitor = null;
+  const input = waitingInput;
+  waitingInput = null;
+  return input;
 }
 function arm() {
   disarm();
-  const moved = watchMovement(config.pointerMode);
+  const mode = pointerMode(config.pointerMode);
+  const moved = watchMovement(mode);
+  // Carry the same click baseline into execution, even if the reply
+  // arrives before the first timer tick.
+  const clicks = watchClicks(driver);
+  waitingInput = { motion: mode === "smart" ? moved : undefined, clicks };
+  if (mode === "smart" && !driver.hypr) moved(cursor());
+  const armed = performance.now();
   let reading = false;
   const id = (monitor = setInterval(
     async () => {
@@ -620,18 +635,18 @@ function arm() {
           return;
         }
       }
-      if (
-        moved(current) ||
-        driver.typing() ||
-        driver.physicalClick?.() ||
-        bar.isFocused()
-      ) {
+      // Keep the original first input check clear of the submit keystroke.
+      const reason =
+        (clicks?.changed() && clickPause) ||
+        (performance.now() - armed >= 40 && takeover()) ||
+        (moved(current) && movementPause);
+      if (reason) {
         dictation?.invalidate();
         live?.interrupt();
-        finish(tr("Paused · You took control"));
+        finish(tr(reason));
       }
     },
-    driver.hypr ? 140 : 45,
+    driver.hypr ? 140 : mode === "smart" ? 24 : 45,
   ));
 }
 let requestId = 0;
@@ -720,22 +735,19 @@ async function openInForeground(name, token) {
   if (executing === token || reviewing())
     throw Error("Paused · Another action is pending.");
   const start = screen.getCursorScreenPoint();
-  const check = () => {
-    if (token !== epoch) throw Error("Cancelled");
-    if (
-      driver.typing() ||
-      driver.physicalClick() ||
-      movedDuringAction(
-        config.pointerMode,
-        start,
-        screen.getCursorScreenPoint(),
-      )
-    )
-      throw Error("Paused · You took control");
-  };
+  const inspect = actionGuard({
+    mode: pointerMode(config.pointerMode),
+    point: cursor,
+    taken() {
+      if (token !== epoch) throw Error("Cancelled");
+      // The bar owns focus until Windows transfers it to the requested app.
+      return inputReason(driver, false);
+    },
+  });
+  const check = () => inspect(start);
   status(tr("Open") + " · " + name);
   const win = await activateApp(entry, target, shell, scope.api, check);
-  check();
+  await check();
   clearStaleBarFocus();
   win.check();
   return win;
@@ -815,7 +827,7 @@ async function act(steps, localOnly = false, fromProvider = false, metrics) {
   }
 }
 async function execute(steps, localOnly, metrics) {
-  disarm();
+  const { motion, clicks = watchClicks(driver) } = disarm() ?? {};
   if (!localOnly) shortcuts.reset();
   const token = epoch;
   const bounds = scoped()
@@ -825,20 +837,40 @@ async function execute(steps, localOnly, metrics) {
       : primary().bounds;
   const mode = pointerMode(config.pointerMode);
   let document;
-  let last = await cursor(),
+  let last = motion?.origin ?? (await cursor()),
     result = "";
-  const check = async (reviewed = false) => {
-    const current = await cursor();
-    if (reviewed) last = current;
-    if (scoped()) scope.check();
-    if (token !== epoch) throw Error("Cancelled");
-    if (
-      movedDuringAction(mode, last, current) ||
-      bar.isFocused() ||
-      driver.typing() ||
-      (windows && driver.physicalClick())
-    )
-      throw Error("Paused · You took control");
+  const move = (p) =>
+    driver.move(mac || driver.hypr ? p : screen.dipToScreenPoint(p));
+  const inspect = actionGuard({
+    mode,
+    motion,
+    clicks,
+    point: cursor,
+    move,
+    alignPhysical: windows
+      ? (target, settled) =>
+          alignWindowsPointer(target, screen, driver, mode, settled)
+      : undefined,
+    taken() {
+      if (scoped()) scope.check();
+      if (token !== epoch) throw Error("Cancelled");
+      return takeover();
+    },
+  });
+  const check = async (reviewed = false, align = false) => {
+    if (reviewed) {
+      clicks?.acknowledge();
+      last = await cursor();
+    }
+    return inspect(last, { align });
+  };
+  const wait = async (ms) => {
+    if (mode !== "smart" || driver.hypr) return delay(ms);
+    const end = performance.now() + ms;
+    do {
+      await delay(Math.min(24, end - performance.now()));
+      await check();
+    } while (performance.now() < end);
   };
   for (const [index, step] of steps.entries()) {
     let s = step;
@@ -864,9 +896,10 @@ async function execute(steps, localOnly, metrics) {
       visualInput() &&
       (s.deletion || (a === "press" && destructive(s.text)))
     ) {
-      if (!(await approveDeletion(s.deletion || s.text)))
+      if (!(await approveDeletion(s.deletion || s.text, clicks?.acknowledge)))
         throw Error("Deletion cancelled");
-      await check(true);
+      last = await cursor();
+      await check();
     }
     const before = localOnly ? {} : await guard.before(s, check);
     if (token !== epoch) throw Error("Cancelled");
@@ -943,7 +976,7 @@ async function execute(steps, localOnly, metrics) {
       continue;
     }
     if (a === "wait") {
-      await delay(400);
+      await wait(400);
       continue;
     }
     if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
@@ -972,9 +1005,7 @@ async function execute(steps, localOnly, metrics) {
           x: Math.round(start.x + ((p.x - start.x) * i) / frames),
           y: Math.round(start.y + ((p.y - start.y) * i) / frames),
         };
-        await driver.move(
-          mac || driver.hypr ? last : screen.dipToScreenPoint(last),
-        );
+        await move(last);
         if (windows) tracePointer(last, "move");
         if (frames > 1) await delay(12);
       }
@@ -990,11 +1021,8 @@ async function execute(steps, localOnly, metrics) {
       await check();
     }
     if (a.includes("click")) {
-      if (!localOnly) {
-        await guard.recheck(before, s);
-        await check();
-      }
-      if (windows) alignWindowsPointer(last, screen, driver, mode);
+      if (!localOnly) await guard.recheck(before, s);
+      await check(false, true);
       if (scoped()) scope.check(last);
       await driver.click(
         last,
@@ -1004,8 +1032,7 @@ async function execute(steps, localOnly, metrics) {
     }
     if (windows && a.includes("click")) tracePointer(last, "click");
     if (a === "scroll") {
-      await check();
-      if (windows) alignWindowsPointer(last, screen, driver, mode);
+      await check(false, true);
       if (scoped()) scope.check(last);
       await driver.scroll(s.dy);
       if (windows) tracePointer(last, "scroll", s.dy);
@@ -1026,16 +1053,23 @@ async function execute(steps, localOnly, metrics) {
       for (const chunk of linux ? [s.text] : s.text.match(/.{1,60}/gsu)) {
         await check();
         await driver.type(chunk);
-        await delay(12);
+        // Keep our own Quartz key event outside the typing detector's 32 ms window.
+        await delay(mac && mode === "smart" ? 36 : 12);
       }
     }
-    if (!localOnly) await delay(config.slow ? 250 : 55);
+    if (!localOnly) {
+      const pause = config.slow ? 250 : 55;
+      if (a === "press" && mac && mode === "smart") {
+        await delay(36);
+        await wait(pause - 36);
+      } else await wait(pause);
+    }
     await verify();
     if (guard.unverified) break;
   }
   return result;
 }
-async function approveDeletion(detail) {
+async function approveDeletion(detail, acknowledge) {
   const token = epoch;
   const { response } = await dialog.showMessageBox({
     type: "warning",
@@ -1046,6 +1080,7 @@ async function approveDeletion(detail) {
     cancelId: 0,
   });
   if (response !== 1 || token !== epoch) return false;
+  acknowledge?.();
   await release();
   await delay(100);
   return token === epoch;
@@ -1075,13 +1110,17 @@ function windowsPilotDriver(firstWindow) {
       driver.move(screen.dipToScreenPoint(point));
       tracePointer(point, "move");
     },
-    click(point, button, count) {
+    alignPhysical(point, settled) {
+      checkPoint(point);
       alignWindowsPointer(
         point,
         screen,
         driver,
         pointerMode(config.pointerMode),
+        settled,
       );
+    },
+    click(point, button, count) {
       checkPoint(point);
       driver.click(point, button, count);
       tracePointer(point, "click");
@@ -1135,8 +1174,7 @@ function pilotEnvironment(prepare) {
         }),
         bounds: display.bounds,
         point: () => screen.getCursorScreenPoint(),
-        taken: () =>
-          bar.isFocused() || driver.typing() || driver.physicalClick?.(),
+        taken: takeover,
         mode: pointerMode(config.pointerMode),
         speed: config.slow ? "deliberate" : pilotOptions(config.pilot).speed,
         mark: (s) => mark(s, display.bounds),

@@ -265,10 +265,7 @@ app
       await run('anydive.invoke("settings").then(p=>p.shareControls)'),
       false,
     );
-    assert.equal(
-      await run('$("pointerMode").value'),
-      process.platform === "win32" ? "standard" : "sensitive",
-    );
+    assert.equal(await run('$("pointerMode").value'), "smart");
     await run(
       '$("pointerMode").value="controller"; $("pointerMode").onchange()',
     );
@@ -739,11 +736,24 @@ app
       offset = 17;
       items = null;
       await send("screenshot");
-      await check('$("answer").textContent==="Paused · You took control"');
+      await check('$("answer").textContent==="Paused · Pointer moved"');
       assert.equal(items, null);
       console.log(
         "Controller drift accepted and deliberate takeover stopped input",
       );
+      await run('anydive.invoke("pointerMode", "smart")');
+      firstRead = true;
+      offset = 40;
+      await send("screenshot");
+      await check('$("answer").textContent==="Screenshot copied"');
+      assert.ok(items);
+      firstRead = true;
+      offset = 120;
+      items = null;
+      await send("screenshot");
+      await check('$("answer").textContent==="Paused · Pointer moved"');
+      assert.equal(items, null);
+      console.log("Smart resumed a bump and paused a large movement");
     } finally {
       screen.getCursorScreenPoint = originalCursor;
       if (driver) driver.typing = originalTyping;
@@ -1075,6 +1085,9 @@ app
         Transport.prototype.warm = function () {
           warmed = this;
         };
+        // Use one simulated pointer across arm(), streamed actions and the
+        // final batch. Mixing real and fake coordinates mimics a takeover.
+        screen.getCursorScreenPoint = () => ({ x: 1, y: 2 });
         const events = [];
         OpenAIResponses.prototype.ask = async function (text) {
           assert(this.pilot);
@@ -1093,7 +1106,7 @@ app
               type: (t) => events.push(t),
               press: (k) => events.push(k),
             },
-            point: () => ({ x: 1, y: 2 }),
+            point: screen.getCursorScreenPoint,
             taken: () => false,
             approve: () => assert.fail("Unexpected confirmation"),
           });
@@ -1154,7 +1167,7 @@ app
               if (text === "barge") {
                 this.pilot.env.controls = () => ({
                   driver: { press: (k) => events.push(k) },
-                  point: () => ({ x: 0, y: 0 }),
+                  point: screen.getCursorScreenPoint,
                   taken: () => false,
                 });
                 this.pilot.wire.send = async () => ({
@@ -1215,6 +1228,7 @@ app
             ipcMain.emit("stop", {});
           }
         } finally {
+          screen.getCursorScreenPoint = originalCursor;
           Transport.prototype.warm = warm;
           OpenAIResponses.prototype.ask = original;
           bar.showInactive();

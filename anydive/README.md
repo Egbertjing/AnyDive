@@ -25,6 +25,10 @@ npm start
 - For a packaged Mac installation with a `.legacy-storage` marker, set `ANYDIVE_LEGACY_KEYCHAIN_NAME` to the old case-sensitive app name without the ` Safe Storage` suffix if saved keys use the old keychain service. Use the name only.
 - Migrate grammar and signing settings to `ANYDIVE_DSL_GRAMMAR` and `ANYDIVE_SIGN_IDENTITY` or `dist/.anydive-identity` respectively.
 
+## Takeover sensitivity
+
+Choose **Settings → Preferences → Takeover sensitivity**. Smart is the default and existing selections are preserved. A brief bump delays input until the pointer settles for 225 ms. Movement of 120 logical pixels or sustained movement for 300 ms pauses the task. Dragging and holding modifiers keep a 5-pixel limit. A detected click, typing or focusing the input bar pauses execution. Press Esc to pause at any time.
+
 ## macOS desktop permissions
 
 Choose **Desktop permissions** in the menu bar or **Settings → Permissions**. Request accessibility and screen recording together or separately. This step does not start voice, capture a frame or contact a model.

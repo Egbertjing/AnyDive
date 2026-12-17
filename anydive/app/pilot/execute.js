@@ -1,5 +1,5 @@
 const { setTimeout: delay } = require("node:timers/promises");
-const { movedDuringAction } = require("../input-guard");
+const { actionGuard, watchClicks } = require("../input-guard");
 const marks = ["box", "label", "highlight", "arrow", "line", "circle", "clear"];
 function sendsInput({ action }) {
   return (
@@ -33,14 +33,30 @@ function location(s, p, b) {
 async function execute(steps, ctx, signal, receipt) {
   ctx.validate?.(steps);
   const { driver, bounds, point, mark, approve } = ctx;
-  let last = point(),
+  let last = ctx.motion?.origin ?? point(),
     down = false;
   const held = new Set();
-  function check() {
-    signal.throwIfAborted();
-    ctx.checkTarget?.();
-    if (ctx.taken() || movedDuringAction(ctx.mode, last, point()))
-      throw Error("Paused · You took control");
+  const clicks = ctx.clicks ?? watchClicks(driver);
+  const inspect = actionGuard({
+    clicks,
+    mode: ctx.mode,
+    motion: ctx.motion,
+    point,
+    signal,
+    alignPhysical: driver.alignPhysical,
+    taken: () => {
+      ctx.checkTarget?.();
+      return ctx.taken();
+    },
+    move: (p) => driver.move(p, false),
+  });
+  async function check(align = false) {
+    do {
+      await inspect(last, { strict: down || held.size > 0, align });
+      signal.throwIfAborted();
+      if (!ctx.hesitating?.()) return;
+      await delay(8, null, { signal });
+    } while (true);
   }
   function release() {
     if (down) {
@@ -52,17 +68,11 @@ async function execute(steps, ctx, signal, receipt) {
       held.delete(k);
     }
   }
-  async function waitForSpeech() {
-    while (ctx.hesitating?.()) {
-      await delay(8, null, { signal });
-      check();
-    }
-  }
   async function wait(ms) {
     while (ms > 0) {
       const n = Math.min(ms, 40);
       await delay(n, null, { signal });
-      check();
+      await check();
       ms -= n;
     }
   }
@@ -74,8 +84,7 @@ async function execute(steps, ctx, signal, receipt) {
       : 0;
     const frames = Math.max(1, Math.ceil(ms / 10));
     for (let i = 1; i <= frames; i++) {
-      if (ctx.hesitating?.()) await waitForSpeech();
-      check();
+      await check();
       const u = i / frames,
         t = u * u * (3 - 2 * u);
       last = {
@@ -85,22 +94,21 @@ async function execute(steps, ctx, signal, receipt) {
       driver.move(last, down);
       await delay(ms ? ms / frames : 8, null, { signal });
     }
-    check();
+    await check();
   }
   signal.addEventListener("abort", release, { once: true });
   try {
     for (const s of steps) {
-      if (ctx.hesitating?.()) await waitForSpeech();
-      check();
+      await check();
       ctx.progress?.(s);
       const started = performance.now();
       if (s.deletion) {
         const prior = last;
-        if (!(await approve(s.deletion))) throw Error("Deletion cancelled");
+        if (!(await approve(s.deletion, clicks?.acknowledge)))
+          throw Error("Deletion cancelled");
         signal.throwIfAborted();
-        if (ctx.hesitating?.()) await waitForSpeech();
         last = point();
-        check();
+        await check();
         if (
           (["click", "double", "right"].includes(s.action) &&
             s.x === undefined) ||
@@ -111,7 +119,7 @@ async function execute(steps, ctx, signal, receipt) {
           driver.move(prior, false);
           last = prior;
           await delay(12, null, { signal });
-          check();
+          await check();
         }
       }
       if (marks.includes(s.action))
@@ -127,12 +135,12 @@ async function execute(steps, ctx, signal, receipt) {
               if (!inside(last, bounds))
                 throw Error("Move to the selected display first.");
               if (ctx.beforePointer?.(last)) await wait(35);
-              check();
+              await check(true);
               down = true;
               driver.mouseButton(last, true);
             }
             await move(s, true);
-            check();
+            await check();
             if (own) {
               driver.mouseButton(last, false);
               down = false;
@@ -145,10 +153,8 @@ async function execute(steps, ctx, signal, receipt) {
             if (s.x !== undefined) await move(s, !!ctx.smoothClicks);
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
-            check();
-            if (ctx.hesitating?.()) await waitForSpeech();
             if (ctx.beforePointer?.(last)) await wait(35);
-            check();
+            await check(true);
             driver.click(
               last,
               s.action === "right" ? "right" : "left",
@@ -160,7 +166,7 @@ async function execute(steps, ctx, signal, receipt) {
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
             if (ctx.beforePointer?.(last)) await wait(35);
-            check();
+            await check(s.action === "down");
             down = s.action === "down";
             driver.mouseButton(last, down);
             break;
@@ -179,7 +185,7 @@ async function execute(steps, ctx, signal, receipt) {
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
             if (ctx.beforePointer?.(last)) await wait(35);
-            check();
+            await check(true);
             driver.scroll(s.dy, s.dx);
             break;
           case "press":
@@ -190,8 +196,7 @@ async function execute(steps, ctx, signal, receipt) {
           case "type": {
             const chars = Array.from(s.text);
             for (let i = 0; i < chars.length; i += 60) {
-              check();
-              if (ctx.hesitating?.()) await waitForSpeech();
+              await check();
               driver.type(chars.slice(i, i + 60).join(""));
               receipt.partialCharacters = Math.min(i + 60, chars.length);
               await delay(36, null, { signal });

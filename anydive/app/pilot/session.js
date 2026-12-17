@@ -3,7 +3,7 @@ const { Transport } = require("./transport");
 const { parse, instructions } = require("./dsl");
 const { CommandStream } = require("./stream");
 const { execute, sendsInput } = require("./execute");
-const { PointerAlignmentError } = require("../input-guard");
+const { Takeover, PointerAlignmentError } = require("../input-guard");
 function options(p = {}) {
   const integer = (v, d, max) =>
     Number.isInteger(v) && v >= 1 && v <= max ? v : d;
@@ -98,10 +98,11 @@ class Pilot {
   candidate(probability) {
     this.holdUntil = probability >= 0.6 ? performance.now() + 120 : 0;
   }
-  controls(display) {
+  controls(display, input) {
     const ctx = this.env.controls(display);
     return {
       ...ctx,
+      ...input,
       checkTarget: ctx.checkTarget ?? this.env.firstWindow?.check,
       hesitating: () => performance.now() < this.holdUntil,
     };
@@ -517,7 +518,7 @@ class Pilot {
                 .join("\n"),
           );
         }
-        env.disarm();
+        const inputWatch = env.disarm();
         const receipt = Object.assign(stream.receipt, {
           requested: steps.length,
           commands: call.input.slice(0, 1400),
@@ -534,7 +535,7 @@ class Pilot {
         try {
           await (env.execute || execute)(
             steps.slice(receipt.completed),
-            this.controls(cap.display),
+            this.controls(cap.display, inputWatch),
             combined,
             receipt,
           );
@@ -552,12 +553,17 @@ class Pilot {
         } catch (error) {
           // Only a verified pre-click miss can be replanned. Never replay
           // a partial batch, reviewed deletion or streamed input.
-          if (error instanceof PointerAlignmentError) {
+          const missedClick =
+            error instanceof PointerAlignmentError &&
+            ["click", "right", "double"].includes(
+              steps[receipt.completed]?.action,
+            );
+          if (missedClick) {
             receipt.error =
               "Pointer alignment failed before the click. No click or subsequent steps were sent. Inspect the new screen and replan from completed actions.";
           }
           if (
-            !(error instanceof PointerAlignmentError) ||
+            !missedClick ||
             combined.aborted ||
             receipt.completed ||
             stream.started ||
@@ -598,7 +604,10 @@ class Pilot {
         if (!deadline.aborted && e instanceof PointerAlignmentError) {
           this.pause();
           c.done(tr("Paused · Could not verify the pointer position."));
-        } else if (/took control|Deletion cancelled/.test(message)) {
+        } else if (
+          (!deadline.aborted && e instanceof Takeover) ||
+          /took control|Deletion cancelled/.test(message)
+        ) {
           this.pause();
           if (message === "Deletion cancelled") {
             this.pending = false;

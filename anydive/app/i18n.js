@@ -93,12 +93,19 @@ const korean = {
   "Install a vision model, then refresh or enter its model ID.":
     "비전 모델을 설치한 후 새로고침하거나 모델 ID를 입력하세요.",
   Language: "언어",
-  "Pointer tolerance": "포인터 이동 허용 범위",
+  "Takeover sensitivity": "제어권 전환 감도",
+  "Smart · Default": "스마트 · 기본값",
+  "Smart ignores brief pointer bumps. Large or sustained movement pauses AnyDive. Choose Controller for stick drift.":
+    "스마트 모드는 짧은 포인터 움직임을 무시합니다. 크게 또는 계속 움직이면 AnyDive가 일시 정지됩니다. 스틱 쏠림이 있다면 컨트롤러를 선택하세요.",
+  "Paused · Pointer moved": "일시 정지 · 포인터 이동 감지",
+  "Paused · Mouse click detected": "일시 정지 · 마우스 클릭 감지",
+  "Paused · Keyboard input detected": "일시 정지 · 키보드 입력 감지",
+  "Paused · Input bar focused": "일시 정지 · 입력 창 활성화",
+  "Paused · The pointer moved off target":
+    "일시 정지 · 포인터가 대상에서 벗어남",
   "Sensitive · 5 px": "민감 · 5 px",
   "Standard · 10 px": "표준 · 10 px",
   "Controller · 16 px": "컨트롤러 · 16 px",
-  "Choose Controller for stick drift. Larger movements still pause AnyDive. Changes apply immediately.":
-    "스틱 쏠림이 있다면 컨트롤러를 선택하세요. 허용 범위를 넘으면 AnyDive가 일시 정지됩니다. 변경 사항은 즉시 적용됩니다.",
   "Settings ↗": "설정 ↗",
   Restricted: "사용 제한됨",
   "Allow voice commands. Optional for typing.":
@@ -627,12 +634,18 @@ const simplifiedChinese = {
   "Install a vision model, then refresh or enter its model ID.":
     "请先安装视觉模型，然后刷新或输入模型 ID。",
   Language: "语言",
-  "Pointer tolerance": "指针移动容差",
+  "Takeover sensitivity": "人工接管灵敏度",
+  "Smart · Default": "智能 · 默认",
+  "Smart ignores brief pointer bumps. Large or sustained movement pauses AnyDive. Choose Controller for stick drift.":
+    "智能模式会忽略短暂误触。大幅或持续移动鼠标时，AnyDive 会暂停。摇杆漂移时可选“手柄”。",
+  "Paused · Pointer moved": "已暂停 · 检测到鼠标移动",
+  "Paused · Mouse click detected": "已暂停 · 检测到鼠标点击",
+  "Paused · Keyboard input detected": "已暂停 · 检测到键盘输入",
+  "Paused · Input bar focused": "已暂停 · 输入框获得焦点",
+  "Paused · The pointer moved off target": "已暂停 · 鼠标未能回到目标位置",
   "Sensitive · 5 px": "灵敏 · 5 像素",
   "Standard · 10 px": "标准 · 10 像素",
   "Controller · 16 px": "手柄 · 16 像素",
-  "Choose Controller for stick drift. Larger movements still pause AnyDive. Changes apply immediately.":
-    "摇杆有漂移时请选择“手柄”。移动幅度较大时，AnyDive 仍会暂停。更改立即生效。",
   "Settings ↗": "设置 ↗",
   Restricted: "受限",
   "Allow voice commands. Optional for typing.":
@@ -984,12 +997,18 @@ const traditionalChinese = {
   "Install a vision model, then refresh or enter its model ID.":
     "請先安裝視覺模型，然後重新整理或輸入模型 ID。",
   Language: "語言",
-  "Pointer tolerance": "指標移動容許值",
+  "Takeover sensitivity": "手動接管靈敏度",
+  "Smart · Default": "智慧 · 預設",
+  "Smart ignores brief pointer bumps. Large or sustained movement pauses AnyDive. Choose Controller for stick drift.":
+    "智慧模式會忽略短暫誤觸。大幅或持續移動滑鼠時，AnyDive 會暫停。搖桿飄移時可選「控制器」。",
+  "Paused · Pointer moved": "已暫停 · 偵測到滑鼠移動",
+  "Paused · Mouse click detected": "已暫停 · 偵測到滑鼠點擊",
+  "Paused · Keyboard input detected": "已暫停 · 偵測到鍵盤輸入",
+  "Paused · Input bar focused": "已暫停 · 輸入框取得焦點",
+  "Paused · The pointer moved off target": "已暫停 · 滑鼠未回到目標位置",
   "Sensitive · 5 px": "靈敏 · 5 像素",
   "Standard · 10 px": "標準 · 10 像素",
   "Controller · 16 px": "控制器 · 16 像素",
-  "Choose Controller for stick drift. Larger movements still pause AnyDive. Changes apply immediately.":
-    "搖桿有飄移時請選擇「控制器」。移動幅度較大時，AnyDive 仍會暫停。變更立即生效。",
   "Settings ↗": "設定 ↗",
   Restricted: "受限制",
   "Allow voice commands. Optional for typing.":
