@@ -223,10 +223,36 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 ## 开发计划
 
 - [x] **AnyDive macOS 版** · [Apple 芯片版安装包](artifacts/anydive-macos-arm64/)
-- [ ] **AnyDive-Mobile**
-- [ ] **AnyDive-Windows**
-- [ ] **AnyDive-Linux**
-- [ ] **全双工语音模型**，让你在机器人操作时随时打断、修改指令。
+
+### 即将推出
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
+      <strong>AnyDive-Mobile</strong><br>
+      <a href="mobile_anydive/README.md">Android 远程控制</a>
+    </td>
+    <td align="center" width="34%">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
+      <strong>AnyDive-Windows</strong><br>
+      <a href="docs/media/AnyDive-Full.mp4">观看演示</a>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
+      <strong>AnyDive-Linux</strong><br>
+      <a href="anydive/docs/linux.md">从源码构建</a>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center">
+      <strong>🎙️ 全双工语音模型</strong><br>
+      我们正在开发一款能边说边听的模型，让你像演示中那样，随时打断机器人、调整指令。
+    </td>
+  </tr>
+</table>
+</div>
 
 <h2 id="community">微信交流群</h2>
 
