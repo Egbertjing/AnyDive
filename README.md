@@ -265,6 +265,14 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
 
+## Contributors
+
+JoyAI Team
+
+Shuai Dong, Haiyuan Wang, Yongfu Zhu, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
+
+Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
+
 ## Acknowledgments
 
 Thank you to the creators and contributors of [OpenSky](https://github.com/saadkamal/opensky) and [Freefall](https://github.com/walidboulanouar/freefall) for sharing their work.
