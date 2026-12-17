@@ -16,7 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jd-opensource/AnyDive/raw/refs/heads/main/artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.1/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
   <a href="#community"><img src="https://img.shields.io/badge/WeChat%20group-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="Join the AnyDive WeChat group"></a>
 </p>
@@ -48,11 +49,11 @@ AnyDive brings **Computer-Use Agents (CUA)** and **Robot-Use Agents (RUA)** into
 
 | What you want to do | Start here | What you need |
 | --- | --- | --- |
-| **Control your computer by voice in real time**, from quick commands to tasks that span multiple apps | [AnyDive for Mac](#anydive-macos) · [Windows preview](#anydive-windows) | Apple silicon Mac or Windows 11 x64 |
+| **Control your computer by voice in real time**, from quick commands to tasks that span multiple apps | [macOS setup](#anydive-macos) · [Windows preview](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1) | Apple silicon Mac or Windows 11 x64 |
 | **Guide simulated robots by voice** as they reach, grasp and move objects with one or two arms | [RUA ① · LIBERO and RoboDojo](#rua-manipulation) | Linux simulation host and a browser |
 | **Let a robot operate a computer** using a simulated mouse and keyboard, and change its instructions mid-task | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU server and a browser |
 
-The RUA demos run on simulation hosts and are controlled through a browser.
+Desktop builds are available for Apple silicon Macs and, as a preview, Windows 11 x64. The RUA demos run on simulation hosts and are controlled through a browser.
 
 <a id="anydive-windows"></a>
 
@@ -68,7 +69,7 @@ See the [Windows guide](anydive/docs/windows.md) for microphone setup, capture s
 
 ## AnyDive for Mac
 
-1. On the [DMG file page](artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg), choose **Download raw file**. Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
+1. Download the [macOS disk image](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.1/AnyDive-mac-arm64.dmg). Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
 2. Open **Settings → Connection**. To use the OpenAI API, select **OpenAI-compatible API**, set the base URL to `https://api.openai.com/v1`, and enter your API key and the ID of a vision model you can access. Click **Save changes**. To switch to Simplified Chinese, go to **Preferences → Interface language**.
 3. Under **Permissions**, allow **Screen capture** so AnyDive can see the screen and **Accessibility** so it can use the keyboard and mouse. Click **Recheck**. Only voice commands need microphone access.
 4. Turn on **Vision** in the floating bar. **Preview** shows the plan. Switch to **Control** to run it. Try “Open Calculator and multiply 37 by 16.” You should see **592**.
@@ -251,7 +252,8 @@ Use the `.venv` created above from the repository root. The first command tests 
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
-      <sub><a href="#anydive-windows">Windows 11 x64 preview</a></sub>
+      <sub>Preview available</sub><br>
+      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1">Windows 11 x64 preview</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
