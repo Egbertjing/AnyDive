@@ -6,6 +6,7 @@
 </h1>
 
 <p align="center">
+  A project by <strong>Joy Future Academy</strong><br>
   <strong>English</strong> &nbsp;·&nbsp; <a href="README_zh.md">简体中文</a>
 </p>
 
