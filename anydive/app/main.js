@@ -1129,18 +1129,8 @@ function pilotEnvironment(prepare) {
         ...(windows && {
           smoothClicks: true,
           validate: scoped() ? validateScope : undefined,
-          checkTarget: scoped() ? () => scope.check() : this.firstWindow?.check,
+          checkTarget: scoped() ? () => scope.check() : undefined,
           progress: (step) => ui("action", step.action),
-          completed: (step) => {
-            // The current controls retain the launch guard for this batch.
-            // After actual input, the next screenshot establishes new focus.
-            if (
-              !["observe", "display", "inspect", "wait", "sleep"].includes(
-                step.action,
-              )
-            )
-              this.firstWindow = null;
-          },
           beforePointer: (point) => visibility.park(point),
         }),
         bounds: display.bounds,

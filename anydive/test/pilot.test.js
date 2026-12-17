@@ -263,6 +263,28 @@ test("malformed, duplicate and interrupted tool calls cannot run twice", async (
   await preview.pilot.ask("task");
   assert.equal(preview.ctx.events.length, 0);
 });
+function chatCall(commands, usage) {
+  return Response.json({
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          tool_calls: [
+            {
+              type: "function",
+              id: require("node:crypto").randomUUID(),
+              function: {
+                name: "desktop",
+                arguments: JSON.stringify({ commands }),
+              },
+            },
+          ],
+        },
+      },
+    ],
+    usage,
+  });
+}
 function chatFixture(...outputs) {
   const f = setup([]);
   const trace = [],
@@ -276,17 +298,61 @@ function chatFixture(...outputs) {
     endpoint("studio", {}),
     "",
     async (_, { body }) => {
-      messages.push(JSON.parse(body).messages);
+      const request = JSON.parse(body);
+      assert.equal(request.tools[0].function.name, "desktop");
+      messages.push(request.messages);
       if (!outputs.length) throw Error("Unexpected request");
-      return Response.json({
-        choices: [
-          { message: { content: outputs.shift() }, finish_reason: "stop" },
-        ],
-      });
+      const next = outputs.shift();
+      return typeof next === "string" ? chatCall(next) : next;
     },
   );
   return { ...f, trace, requests: messages };
 }
+test("Windows tool mode displays command-shaped replies without sending input", async () => {
+  for (const content of [
+    "press enter",
+    "click 12,34\npress enter",
+    'done "hello"',
+  ]) {
+    const f = chatFixture(
+      Response.json({
+        choices: [{ message: { content }, finish_reason: "stop" }],
+      }),
+    );
+    await f.pilot.ask("Read the text on screen");
+    assert.deepEqual(f.ctx.events, []);
+    assert.deepEqual(f.messages, [content]);
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.trace[0].state, "answer");
+  }
+});
+test("Windows checks the token budget before input or a follow-up request", async () => {
+  for (const usage of [
+    { total_tokens: 50 },
+    { total_tokens: 10, prompt_tokens: -1 },
+    { prompt_tokens: 7, completion_tokens: 3 },
+    { prompt_tokens: 2 },
+    { total_tokens: 0 },
+    { total_tokens: "50" },
+    undefined,
+  ]) {
+    const f = chatFixture(chatCall("press enter", usage));
+    f.pilot.settings.tokens = 10;
+    await f.pilot.ask("test");
+    assert.deepEqual(f.ctx.events, []);
+    assert.equal(f.requests.length, 1);
+    assert.deepEqual(f.errors, ["Task token budget reached."]);
+  }
+  const f = chatFixture(
+    chatCall("press tab", { total_tokens: 6 }),
+    chatCall("press enter", { total_tokens: 4 }),
+  );
+  f.pilot.settings.tokens = 10;
+  await f.pilot.ask("test");
+  assert.deepEqual(f.ctx.events, [["key", "tab"]]);
+  assert.equal(f.requests.length, 2);
+  assert.deepEqual(f.errors, ["Task token budget reached."]);
+});
 test("Windows chat executes only the current screen's commands and replans from fresh pixels", async () => {
   for (const [at, tail] of [
     ["786,174", "observe 1000\nobserve 500\n无法确认搜索结果。"],
@@ -680,6 +746,53 @@ test("a pending handshake is closed on cancellation and no command is replayed",
   assert.equal(wire.opening, null);
 });
 
+test("the launch guard protects the suffix after streamed moves and annotations", async () => {
+  for (const prefix of ["move 20,20", "clear"]) {
+    const { pilot, ctx, errors, frames } = setup([]);
+    let focused = true;
+    const target = (pilot.env.firstWindow = {
+      check() {
+        if (!focused) throw Error("lost focus");
+      },
+    });
+    pilot.wire.send = async (...args) => {
+      const stream = args.at(-1);
+      stream.feed("id1", prefix + "\n");
+      await stream.queue;
+      focused = false;
+      return batch(1, prefix + "\npress enter");
+    };
+    await pilot.ask("test");
+    assert.deepEqual(errors, ["lost focus"]);
+    assert.deepEqual(
+      ctx.events.map((e) => e[0]),
+      [prefix.split(" ")[0]],
+    );
+    assert.equal(pilot.log[0].completed, 1);
+    assert.equal(pilot.env.firstWindow, target);
+    assert.equal(frames(), 1);
+  }
+});
+test("only a successful post-input screenshot releases the launch guard", async () => {
+  for (const fail of [false, true]) {
+    const { pilot, ctx, errors, frames } = setup([
+      batch(1, "inspect"),
+      batch(2, "press tab"),
+      batch(3, 'done "ok"'),
+    ]);
+    const target = (pilot.env.firstWindow = { check() {} });
+    const frame = pilot.env.capture.frame;
+    pilot.env.capture.frame = async () => {
+      assert.equal(pilot.env.firstWindow, target);
+      if (fail && frames() === 2) throw Error("capture failed");
+      return frame();
+    };
+    await pilot.ask("test");
+    assert.deepEqual(ctx.events, [["key", "tab"]]);
+    assert.deepEqual(errors, fail ? ["capture failed"] : []);
+    assert.equal(pilot.env.firstWindow, fail ? target : null);
+  }
+});
 test("stream runs complete independent lines before final, never repeats or splits a deletion", async () => {
   const { pilot, ctx, messages } = setup([]);
   let n = 0;
