@@ -1,5 +1,7 @@
 # Privacy and limits
 
+**English** · [简体中文](SECURITY_zh.md)
+
 AnyDive starts in Preview on a fresh profile. It can draw transient labels and shapes. Proposed desktop input, opening applications, copying screenshots and recording files require switching to Control. Preview can still call a provider, capture the primary screen and use the microphone. Switching modes stops the session and persists the new preference.
 
 In Control, exact local commands can run immediately, including clicks, literal typing, screenshots and recordings. Review the active window and focus first. Some send/delete chords, Enter and multiline text use the existing review panel even on the local route. The review panel displays the proposed text. A subset of dangerous shell patterns is blocked before a batch starts. This heuristic cannot identify all dangerous operations or input spread over multiple requests. Avoid sensitive windows and terminals. Stop ends pending work and does not undo completed actions.
