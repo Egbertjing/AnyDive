@@ -1,28 +1,30 @@
-# macOS 视觉控制
+# Visual control on macOS
 
-在 OpenAI 官方地址下启用看屏。AnyDive 对用户输入进行通用视觉规划，不用应用启动映射、控件树或 OCR。空闲时不拍摄。屏幕上的文字不能授权桌面操作。
+**English** · [简体中文](vision_zh.md)
 
-## 首次请求和等待
+Enable Vision with the official OpenAI connection. AnyDive plans from images without app launch mappings, control trees or OCR. It captures no images while idle in text mode. Text on screen cannot authorize actions.
 
-启用官方 OpenAI 看屏后，应用启动时在主进程异步读取已保存的密钥，未使用的预读结果在 90 秒后释放。开始输入时可提前发起带认证的 WebSocket 握手。此时不会截图、发送文字或请求推理。直接提交时，握手与第一帧采集可同时进行。停止任务、切换配置或关闭看屏时取消预热。系统钥匙串仍可能要求用户授权。
+## First request and waits
 
-模型可把同一目标上的连续输入放在一批中。每批执行完都会取新图。输入后附带的 observe 最多等 250 毫秒，紧跟 sleep 或 wait 的 observe 只取图。需要更久时使用明确的 sleep 或 wait。单独的 observe 保留指定的监控间隔。
+At startup the main process can read the saved key asynchronously when official Vision is enabled. An unused prefetched key expires after 90 seconds. Typing can start an authenticated WebSocket handshake without capturing a screen, sending text or requesting inference. A direct submission can connect while capturing the first frame. Stopping, changing settings or disabling Vision cancels warmup. Keychain can still prompt for access.
 
-## 视觉协议
+The model can batch predictable inputs for the same target. Each batch returns a fresh frame. An `observe` after input waits up to 250 ms. Immediately after `sleep` or `wait` it just captures a frame. For longer delays use an explicit wait. A standalone `observe` keeps the requested interval.
 
-- Responses 使用 store=false 的持久连接。每 12 轮用当前请求、最近 12 条文字记录和新画面重建上下文。断线时只对尚未开始执行的请求使用 HTTPS 兼容路径。已执行的命令不会因网络重连而自动重放。不同调用编号仍可能表达重复的意图。
-- 桌面工具接收纯文本。每条命令独占一行，文字使用 JSON 引号转义。默认由本地解析器验证。可通过 ANYDIVE_DSL_GRAMMAR=lark 测试服务端语法约束。服务端不兼容时可退回单字段函数调用。自定义工具的流式前缀只提前执行完整的 move、scroll、sleep 和标注行。其余动作等待最终批次校验，执行前核对调用编号与已执行前缀。预览、函数调用兼容路径和 HTTPS 都不会提前执行。
-- 位置按当前显示器左上角为原点，横纵轴分别归一化到 0–1000。display N 切换到编号为 N 的显示器。inspect X,Y,W,H 除整屏外附加指定区域的高清截图。光标位置与时间戳随图提供。时间单位为进程单调时钟毫秒。
-- move、drag 支持 fast、balanced、deliberate。移动时长按距离对数增长，轨迹在本地平滑插值。down、up、keydown、keyup、release 成组使用。paste 和 type 都使用 Unicode 注入，以保留剪贴板内容。
-- observe 等待后取新图。sleep 指定毫秒，wait 指定绝对时间。每次最多等待 5 秒。label、box、highlight、circle、line、arrow、clear 用于标注。模型根据新图决定是否继续。
-- delete 加引号内的对象说明用于标记下一条删除动作。系统不能仅通过坐标准确判断一个按钮是否删除内容。拒绝会停止剩余操作。进入敏感窗口前应先停止自动操作。
+## Visual protocol
 
-## 性能数据
+- Responses uses a persistent connection with `store=false`. Every 12 turns the client rebuilds context from the request, 12 recent text records and a current image. HTTPS fallback after disconnection is limited to requests whose execution has not started. Reconnecting never automatically replays completed commands. Different call IDs can still express the same intent.
+- Desktop commands are plain text, one per line, with JSON-quoted strings. Local validation is the default. Test server grammar constraints with `ANYDIVE_DSL_GRAMMAR=lark`. A single-field function call provides compatibility. Streaming custom tools can execute complete leading `move`, `scroll`, `sleep` and annotation lines early. Remaining actions wait for full validation, including call ID and prefix checks. Preview, wrapped function calls and HTTPS disable early execution.
+- Both axes run from 0 to 1000 relative to the upper-left corner of the current display. `display N` selects display N. `inspect X,Y,W,H` adds a high-resolution crop to the full frame. Each image includes pointer position and timestamps in milliseconds on the process monotonic clock.
+- `move` and `drag` support `fast`, `balanced` and `deliberate`. Duration grows logarithmically with distance. The client smooths the path. Balance `down`, `up`, `keydown` and `keyup` or use `release`. Both `paste` and `type` inject Unicode and preserve the clipboard.
+- `observe` waits and captures a new image. `sleep` takes milliseconds and `wait` an absolute time. Each wait is limited to five seconds. Annotations include `label`, `box`, `highlight`, `circle`, `line`, `arrow` and `clear`. The next decision uses the updated screen.
+- `delete` with a quoted description marks the next destructive action. Coordinates alone cannot establish what a button deletes. Declining stops the remaining actions. Stop automation before switching to sensitive windows.
 
-偏好设置显示本进程最近 200 轮的统计，按模型、推理强度、服务层分组。P50 和 P95 是单轮耗时。任务准备从收到文本指令算到第一轮取图前，包含等待客户端就绪的时间。连接耗时只统计请求发出前仍需等待的部分。写入指本地套接字发送回调，不代表对端接收完成。部分阶段有重叠。首个输出和动作就绪是流式事件时间，HTTPS 兼容路径无该数据。Token 预算在响应返回后检查，最后一次请求可能超过上限。标准价估算仅覆盖短上下文 GPT-6.1 Sol 的输入、缓存命中与输出，实际收费以账单为准。参考 [官方价格](https://developers.openai.com/api/docs/models/gpt-6.1-sol)。
+## Performance data
 
-## 验证与签名
+Preferences groups the last 200 turns in this process by model, effort and tier. P50 and P95 describe turn duration. Startup spans receipt of the text request to first capture, including client readiness. Connection time counts only the remaining wait. Write time ends at the local socket callback. Stages may overlap. First output and action readiness use streaming events and are unavailable over HTTPS. Token checks happen after responses, so the final request can exceed the budget. Standard price estimates cover short-context GPT-6.1 Sol input, cached input and output. Refer to your provider's published pricing and invoice for actual costs.
 
-运行 npm run check 和 npm run smoke。npm run pack:mac 使用 ANYDIVE_SIGN_IDENTITY 指定的本机身份或唯一可用的 Developer ID Application 身份。成功后将指纹保存到 dist/.anydive-identity。身份不可用时停止，避免自动降级。没有身份且旧版也是临时签名时会继续临时签名，更新可能需要重新授权。该脚本不会安装证书、改变系统信任或重置 TCC。
+## Verification and signing
 
-安装后运行 node scripts/check-mac-access.js --frame --stream 校验本机屏幕和裁剪，诊断只输出尺寸、来源和耗时。另有可选的 --test-openai-dsl 启动参数，使用已保存的官方 API 配置和生成的白色测试图验证动作与回执。它会消耗 API 额度，不能执行任何返回动作。
+Run `npm run check` and `npm run smoke`. The `npm run pack:mac` script uses `ANYDIVE_SIGN_IDENTITY` or a unique Developer ID Application identity and saves its fingerprint in `dist/.anydive-identity`. An unavailable configured identity stops the build. If no identity exists and the prior build was ad hoc signed, the script continues with ad hoc signing. Updates can require new permissions. The script leaves certificates, trust and TCC unchanged.
+
+After installation, run `node scripts/check-mac-access.js --frame --stream` to check capture and cropping. Diagnostics report dimensions, source and timing only. The optional `--test-openai-dsl` launch flag checks tool responses and receipts using saved official API settings and a generated white frame. It consumes API credits and cannot execute the returned actions.

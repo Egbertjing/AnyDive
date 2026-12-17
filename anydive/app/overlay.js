@@ -1,5 +1,6 @@
 anydive.on("clear", () => document.body.replaceChildren());
 anydive.on("mark", (s) => {
+  if (s.action === "pointer") return showPointer(s);
   const el = document.createElement("div");
   el.className = s.action;
   if (s.action === "circle" || s.action === "highlight") {

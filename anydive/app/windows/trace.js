@@ -1,0 +1,29 @@
+const { redact } = require("../freefall/redact");
+
+// Only send display fields to the bar. Neither the request nor the provider
+// response object belongs in the renderer.
+function traceEntry(row, key) {
+  const clean = (value) =>
+    redact(value || "", key)
+      .replace(/\b[a-z][\w+.-]*:(?:\\?\/){2}[^\s"'<>]*/gi, "[url]")
+      .replace(/\bdata:[^\s"'<>]+/gi, "[data]")
+      .replace(
+        /((?:password|passwd|secret|token|api[_ -]?key)["']?\s*[:=]\s*["']?)[^\r\n"']+/gi,
+        "$1[redacted]",
+      );
+  return {
+    frame: row.frame,
+    model: clean(row.model).slice(0, 120),
+    state: row.state,
+    elapsed: row.elapsed,
+    completed: row.completed,
+    requested: row.requested,
+    partial: row.partial,
+    line: row.line,
+    detail: clean(row.detail).slice(0, 500),
+    commands: clean(row.commands).trim().slice(0, 16000),
+    discarded: clean(row.discarded).slice(0, 16000),
+    answer: clean(row.answer).slice(0, 16000),
+  };
+}
+module.exports = { traceEntry };

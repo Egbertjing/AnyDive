@@ -35,6 +35,139 @@ require("../app/codex").Server = class {
   }
   close() {}
 };
+// Real settings, VAD and Pilot flow with isolated audio, screen and network transports.
+async function checkDualModelVoice(run, check, currentMic, gateway = false) {
+  ipcMain.emit("stop", {});
+  await run("openSettings()");
+  const { randomUUID } = require("node:crypto");
+  const voiceKey = randomUUID(),
+    visionKey = randomUUID();
+  if (gateway) {
+    await run('$("provider").value="api";loadProvider()');
+    await run(`$("key").value=${JSON.stringify(voiceKey)};save(false)`);
+    await run("openSettings()");
+    await run('$("provider").value="custom";loadProvider()');
+    const base = require("../app/local-services").endpoint("studio", {});
+    await run(
+      `$("baseUrl").value=${JSON.stringify(base)};$("baseUrl").oninput();$("key").value=${JSON.stringify(visionKey)};true`,
+    );
+  }
+  await run(
+    '$("model").value="gpt-6.1-terra";$("speechModel").value="gpt-realtime-2.1";save(false)',
+  );
+  await run("openSettings()");
+  assert(
+    await run(
+      '$("modelLabel").textContent==="Vision model" && modelId()==="gpt-6.1-terra" && $("speechModel").value==="gpt-realtime-2.1" && realtimeSpeech() && !usesWhisper() && $("localPanel").hidden',
+    ),
+  );
+  if (gateway) {
+    assert(
+      await run(
+        '!$("cloudVoice").hidden && $("notice").textContent.includes("Your gateway") && !prefs.autoListen',
+      ),
+    );
+    await run('$("realtimeSpeech").click();save(false)');
+    await run("openSettings()");
+    assert(await run("!realtimeSpeech() && usesWhisper()"));
+    await run('$("realtimeSpeech").click();save(false)');
+  } else await run("closeSettings()");
+  const Transport = gateway
+    ? require("../app/windows/chat").ChatTransport
+    : require("../app/pilot/transport").Transport;
+  const { Capture } = require("../app/pilot/capture");
+  const { frame } = Capture.prototype;
+  const { send } = Transport.prototype;
+  let requests = 0;
+  try {
+    Capture.prototype.frame = async () => ({
+      images: ["fixture"],
+      meta: {},
+    });
+    Transport.prototype.send = async function (body, _, checkpoint) {
+      if (gateway) assert(this.key === visionKey && this.key !== voiceKey);
+      requests++;
+      assert.equal(body.model, "gpt-6.1-terra");
+      const [goal, screen] = checkpoint();
+      assert.equal(JSON.parse(goal.content).request, "Describe this window");
+      assert.equal(screen.content.at(-1).image_url, "fixture");
+      return {
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ text: "Window described" }],
+          },
+        ],
+      };
+    };
+    assert.equal(await voiceHandler({}, true), undefined);
+    const session = await voiceHandler({}, false);
+    const mic = currentMic();
+    if (gateway) assert(mic.key === voiceKey && mic.key !== visionKey);
+    assert.equal(session.rate, 24000);
+    assert.equal(
+      new URL(mic.session.url).searchParams.get("model"),
+      "gpt-realtime-2.1",
+    );
+    assert(mic.session.conversation);
+    for (let i = 0; i < 2; i++) mic.process(Buffer.alloc(960), 1);
+    for (let i = 0; i < 13; i++) mic.process(Buffer.alloc(960), 0);
+    mic.receive({
+      type: "input_audio_buffer.committed",
+      item_id: "turn",
+    });
+    const response = { id: "r", metadata: { utterance: "turn" } };
+    mic.receive({ type: "response.created", response });
+    mic.receive({
+      type: "response.output_text.delta",
+      response_id: "r",
+      delta: "<transcript>Describe",
+    });
+    await check('$("draft").textContent==="Describe"');
+    assert.equal(requests, 0);
+    mic.receive({
+      type: "response.done",
+      response: {
+        ...response,
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: "<transcript>Describe this window</transcript>",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await check('$("answer").textContent==="Window described" && !busy');
+    assert.equal(requests, 1);
+    if (gateway) {
+      mic.receive({
+        type: "error",
+        error: { type: "insufficient_quota", code: "credit_balance_exhausted" },
+      });
+      await check(
+        '!voice && !busy && $("answer").textContent.includes("credits are exhausted") && !$("response").hidden',
+      );
+      assert(mic.closed);
+    }
+    console.log(
+      gateway
+        ? "Saved Realtime key and custom vision key stayed separate. Voice reached Terra without Whisper."
+        : "Realtime 2.1 final transcript and screenshot reached Terra once without Whisper.",
+    );
+  } finally {
+    ipcMain.emit("stop", {});
+    Capture.prototype.frame = frame;
+    Transport.prototype.send = send;
+  }
+}
 const start = performance.now();
 const logTiming = (...args) => {
   if (!process.env.CI) console.log(...args);
@@ -466,9 +599,17 @@ app
     await run('$("dryRun").checked=false; $("dryRun").onchange()');
     await run('$("back").click()');
     console.log("Model preview stopped before execution and marked its target");
+    if (process.platform === "win32") {
+      await check('innerWidth === 720 && panel.dataset.mode==="composer"');
+      await run('$("expand").click()');
+    }
     await check("innerWidth === 360 && innerHeight <= 66");
     assert.equal(bar.getBounds().width, 360);
-    await check('!$("identity").hidden && $("activeModel").clientWidth > 0');
+    await check(
+      process.platform === "win32"
+        ? '!$("identity").offsetHeight && !$("activeModel").textContent'
+        : '!$("identity").hidden && $("activeModel").clientWidth > 0',
+    );
     await run(
       'displayModel("ollama", "very-long-id-".repeat(30)); status("مرحبا ".repeat(200))',
     );
@@ -504,7 +645,9 @@ app
       '$("model").value="@org/vision+local";$("autoListen").checked=true;save(false)',
     );
     await check(
-      '$("settings").hidden && $("activeModel").textContent.includes("@org/vision+local")',
+      process.platform === "win32"
+        ? '$("settings").hidden && prefs.models.custom==="@org/vision+local" && !$("activeModel").textContent'
+        : '$("settings").hidden && $("activeModel").textContent.includes("@org/vision+local")',
     );
     await run("openSettings()");
     await check('$("autoListen").checked && $("key").disabled');
@@ -561,6 +704,11 @@ app
     const driver =
       process.platform === "linux" ? null : require("../app/native");
     const originalTyping = driver?.typing;
+    // Exercise the local screenshot shortcut outside the visual task loop.
+    if (process.platform === "win32")
+      await run(
+        'anydive.invoke("save",{provider:"studio",model:"local",preferences:"",language:"auto",autoListen:false})',
+      );
     const originalWrite = clipboard.write;
     let items;
     const intercept = async (entries) => {
@@ -654,7 +802,7 @@ app
       await check('voice && $("state").textContent==="Sharing mic + screen"');
       await run('status("Listening…")');
       await check(
-        'innerHeight <= 66 && !$("stop").hidden && $("response").hidden && $("state").clientWidth >= $("state").scrollWidth && $("activeModel").clientWidth > 0 && $("go").getBoundingClientRect().right <= innerWidth',
+        'innerHeight <= 66 && !$("stop").hidden && $("response").hidden && $("state").clientWidth >= $("state").scrollWidth && $("state").clientWidth > 0 && $("go").getBoundingClientRect().right <= innerWidth',
       );
       assert.equal(await block, (rate / 50) * 2);
       await run('$("stop").click()');
@@ -740,25 +888,30 @@ app
     await run("closeSettings(); openSettings()");
     await run('$("provider").value="deepseek";loadProvider()');
     await run('$("key").value="temporary-test";save(false)');
+    const automaticVision = process.platform === "win32";
     await check(
-      '!$("vision").hidden && $("vision").getAttribute("aria-pressed")==="false"',
+      automaticVision
+        ? '!$("vision") && prefs.visionEnabled && prefs.autoInput'
+        : '!$("vision").hidden && $("vision").getAttribute("aria-pressed")==="false"',
     );
     const { dialog } = require("electron");
     const show = dialog.showMessageBox;
     dialog.showMessageBox = async () => assert.fail("No per-session dialog");
     try {
-      await run('$("vision").onclick()');
-      await check(
-        'prefs.visionEnabled && $("vision").getAttribute("aria-pressed")==="true" && panel.scrollWidth<=panel.clientWidth',
-      );
-      assert.equal(
-        await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
-        true,
-      );
-      assert.equal(await run("prefs.autoInput"), true);
-      await run('$("vision").onclick()');
-      assert.equal(await run("prefs.autoInput"), false);
-      await run('$("vision").onclick()');
+      if (!automaticVision) {
+        await run('$("vision").onclick()');
+        await check(
+          'prefs.visionEnabled && $("vision").getAttribute("aria-pressed")==="true" && panel.scrollWidth<=panel.clientWidth',
+        );
+        assert.equal(
+          await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
+          true,
+        );
+        assert.equal(await run("prefs.autoInput"), true);
+        await run('$("vision").onclick()');
+        assert.equal(await run("prefs.autoInput"), false);
+        await run('$("vision").onclick()');
+      }
       await check(
         "prefs.visionEnabled && prefs.autoInput && panel.scrollWidth<=panel.clientWidth",
       );
@@ -832,19 +985,19 @@ app
       } finally {
         DeepSeekVision.prototype.ask = ask;
       }
-      await run('$("vision").onclick()');
+      if (!automaticVision) await run('$("vision").onclick()');
       assert.equal(
         await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
-        false,
+        automaticVision,
       );
       assert.equal(
         await run('anydive.invoke("settings").then(p=>p.autoInput)'),
-        false,
+        automaticVision,
       );
     } finally {
       dialog.showMessageBox = show;
     }
-    console.log("DeepSeek screen sharing consent, layout and opt-out passed");
+    console.log("DeepSeek screen sharing and layout passed");
     await run("openSettings()");
     await run('$("provider").value="custom";loadProvider()');
     await run(
@@ -855,7 +1008,7 @@ app
         '$("baseHint").textContent.includes("Responses API") && $("model").placeholder==="gpt-6.1-sol"',
       ),
     );
-    if (process.platform === "darwin") {
+    if (process.platform !== "linux") {
       assert(
         await run(
           '!$("cloudVoice").hidden && $("realtimeSpeech").checked && !$("speechModelRow").hidden && $("speechModel").value==="gpt-realtime-2.1" && !$("speakReplies").checked && $("interfaceLanguage").value==="en" && !usesWhisper()',
@@ -883,7 +1036,7 @@ app
       await vad.close();
     }
     await run('$("model").value="gpt-6.1-sol";save(false)');
-    if (process.platform === "darwin") {
+    if (process.platform !== "linux") {
       await check(
         'prefs.realtimeSpeech && !prefs.autoListen && prefs.speechModel==="gpt-realtime" && document.documentElement.lang==="zh-Hans"',
       );
@@ -904,13 +1057,15 @@ app
       );
     }
     await check(
-      'prefs.visionProvider==="OpenAI" && !$("vision").hidden && !prefs.visionEnabled',
+      automaticVision
+        ? 'prefs.visionProvider==="OpenAI" && !$("vision") && prefs.visionEnabled'
+        : 'prefs.visionProvider==="OpenAI" && !$("vision").hidden && !prefs.visionEnabled',
     );
     dialog.showMessageBox = async () => assert.fail("No extra confirmation");
     try {
-      await run('$("vision").onclick()');
+      if (!automaticVision) await run('$("vision").onclick()');
       await check("prefs.autoInput && prefs.visionEnabled");
-      if (process.platform === "darwin") {
+      if (process.platform !== "linux") {
         const { OpenAIResponses } = require("../app/vercel");
         process.env.ANYDIVE_CUSTOM_BASE_URL = "https://api.openai.com/v1";
         const original = OpenAIResponses.prototype.ask;
@@ -1050,6 +1205,11 @@ app
             console.log(
               "Synthetic speech paused a running batch and cancelled without sending Enter",
             );
+            if (process.platform === "win32") {
+              OpenAIResponses.prototype.ask = original;
+              await checkDualModelVoice(run, check, () => mic);
+              await checkDualModelVoice(run, check, () => mic, true);
+            }
           } finally {
             Dictation.prototype.connect = connect;
             ipcMain.emit("stop", {});
@@ -1061,7 +1221,7 @@ app
         }
       }
       await run("openSettings()");
-      if (process.platform === "darwin") {
+      if (process.platform !== "linux") {
         await run('$("tabOptions").click();$("pilotPanel").open=true');
         await check(
           '!$("pilotPanel").hidden && $("pilotEffort").value==="low" && $("pilotStats").textContent.length>0',
@@ -1069,12 +1229,16 @@ app
         await run('$("tabConnection").click()');
       }
       await run('$("model").value="different-model";save(false)');
-      await check("!prefs.autoInput && !prefs.visionEnabled");
+      await check(
+        automaticVision
+          ? 'prefs.autoInput && prefs.visionEnabled && !$("vision")'
+          : "!prefs.autoInput && !prefs.visionEnabled",
+      );
     } finally {
       dialog.showMessageBox = show;
     }
     console.log(
-      "Official Responses API selection and scoped vision consent passed",
+      "Official Responses API selection and vision after model change passed",
     );
     console.log("Synthetic capture, crop and recording passed");
     app.exit(process.exitCode || 0);

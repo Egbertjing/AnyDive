@@ -5,6 +5,7 @@ const {
   movedDuringAction,
   watchMovement,
   alignWindowsPointer,
+  PointerAlignmentError,
   windowsTyping,
 } = require("../app/input-guard");
 
@@ -93,23 +94,31 @@ test("Controller still catches deliberate jumps and sustained movement", () => {
   assert.equal(stalled(point(20), 10045), true);
 });
 
-test("Windows realigns tolerated drift in physical coordinates and fails closed on a miss", () => {
-  const target = point(-500, 300);
+test("125% Windows scaling verifies the actual pixel even when the logical point rounds down", () => {
+  const target = point(1094, 461);
   const screen = {
-    dipToScreenPoint: ({ x, y }) => point(x * 2, y * 2),
-    getCursorScreenPoint: () => target,
+    dipToScreenPoint: ({ x, y }) =>
+      point(Math.round(1.25 * x), Math.round(1.25 * y)),
+    screenToDipPoint: ({ x, y }) => point(x / 1.25, y / 1.25),
+    getCursorScreenPoint: () => point(1094, 460),
   };
   const moves = [];
-  const move = (p) => moves.push(p);
-  alignWindowsPointer(target, { ...target }, screen, move);
+  const driver = {
+    cursorPosition: () => point(1368, 576),
+    move: (p) => moves.push(p),
+    typing: () => false,
+    physicalClick: () => false,
+  };
+  alignWindowsPointer(target, screen, driver, "standard");
   assert.deepEqual(moves, []);
-  alignWindowsPointer(target, point(-494, 300), screen, move);
-  assert.deepEqual(moves, [point(-1000, 600)]);
-  screen.getCursorScreenPoint = () => point(-493, 300);
+  // The opposite case must not pass just because the DIP values match.
+  screen.getCursorScreenPoint = () => target;
+  driver.cursorPosition = () => point(1368, 577);
   assert.throws(
-    () => alignWindowsPointer(target, point(-494, 300), screen, move),
-    /off target/,
+    () => alignWindowsPointer(target, screen, driver, "standard"),
+    PointerAlignmentError,
   );
+  assert.deepEqual(moves, [point(1368, 576), point(1368, 576)]);
 });
 
 test("Windows retries transient stick drift once and requires an exact final cursor position", () => {
@@ -126,19 +135,35 @@ test("Windows retries transient stick drift once and requires an exact final cur
     const moves = [];
     const screen = {
       dipToScreenPoint: ({ x, y }) => point(2 * x, 2 * y),
-      getCursorScreenPoint: () =>
-        point(target.x + (moves.length === 1 ? offset : finalOffset), target.y),
+      screenToDipPoint: ({ x, y }) => point(x / 2, y / 2),
     };
-    const click = () =>
-      alignWindowsPointer(
-        target,
-        point(-499, 300),
-        screen,
-        (p) => moves.push(p),
-        mode,
-      );
+    const driver = {
+      cursorPosition: () =>
+        point(-1000 + 2 * [1, offset, finalOffset][moves.length], 600),
+      move: (p) => moves.push(p),
+      typing: () => false,
+      physicalClick: () => false,
+    };
+    const click = () => alignWindowsPointer(target, screen, driver, mode);
     if (ok) assert.doesNotThrow(click);
-    else assert.throws(click, /off target/);
+    else if (attempts === 1) assert.throws(click, /took control/);
+    else assert.throws(click, PointerAlignmentError);
     assert.deepEqual(moves, Array(attempts).fill(point(-1000, 600)));
+  }
+});
+
+test("alignment never pulls the pointer back on physical takeover", () => {
+  const screen = { dipToScreenPoint: (p) => p, screenToDipPoint: (p) => p };
+  for (const input of ["motion", "keyboard", "mouse"]) {
+    const driver = {
+      cursorPosition: () => point(input === "motion" ? 11 : 1),
+      move: () => assert.fail("Unexpected pointer movement"),
+      typing: () => input === "keyboard",
+      physicalClick: () => input === "mouse",
+    };
+    assert.throws(
+      () => alignWindowsPointer(point(0), screen, driver, "standard"),
+      /took control/,
+    );
   }
 });

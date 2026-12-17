@@ -301,6 +301,70 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Trace: "执行轨迹",
+  "Last 32 shown": "仅显示最近 32 轮",
+  Answer: "回复",
+  Rejected: "未执行",
+  "Rejected · Retrying": "未执行 · 已请求修正",
+  Replanning: "重新看屏规划中",
+  "Could not verify the pointer position.": "未能确认鼠标落点，本次未点击。",
+  "Paused · Could not verify the pointer position.":
+    "已暂停 · 未能确认鼠标落点，本次未点击。",
+  Interrupted: "已中断",
+  Failed: "失败",
+  Running: "执行中",
+  Executed: "已执行",
+  "{count} characters typed": "已输入 {count} 个字符",
+  "Line {line}": "第 {line} 行",
+  "Skipped after the screen check": "以下内容需要重新看屏后判断，未执行",
+  "1 turn": "1 轮",
+  "{count} turns": "{count} 轮",
+  "1 action": "已执行 1 步",
+  "{count} actions": "已执行 {count} 步",
+  "Model command rejected on line {line}.":
+    "模型指令第 {line} 行有误，本批未执行。",
+  "Check the command arguments and input state.": "请检查参数和按键状态。",
+  "Use integers within the allowed range.": "请使用允许范围内的整数。",
+  "Separate coordinates with commas and no spaces.":
+    "坐标之间只能用英文逗号分隔。",
+  "Use one JSON string with double quotes and escaped newlines.":
+    "文本需要用双引号包裹，换行符需要转义。",
+  "Use one supported command per line.": "每行只能有一条受支持的指令。",
+  "Send done alone after checking the next screenshot.":
+    "检查下一张截图后，单独发送 done。",
+  "End the batch at observe, display or inspect.":
+    "模型要求重新看屏，却在同一批里继续安排了操作。",
+  "Use a supported key or shortcut such as ctrl+a.":
+    "请使用支持的按键或组合键，例如 ctrl+a。",
+  "Visual control and performance": "视觉控制与性能",
+  "Entire desktop": "整个桌面",
+  Apps: "应用",
+  Run: "运行",
+  Search: "搜索",
+  Workspace: "展开或收起",
+  "Windows desktop input is unavailable. Return to the desktop and try again.":
+    "当前 Windows 桌面无法接收输入，请返回桌面后重试。",
+  "Selected window changed. Select it again.":
+    "目标窗口已变化或失去焦点，请重新选择。",
+  "Choose a compatible API or DeepSeek for window mode.":
+    "使用单窗口模式时，请选择兼容 API 或 DeepSeek。",
+  "This action can leave the selected window.":
+    "此操作可能离开所选窗口，已停止。",
+  "Select Entire desktop to open another app.":
+    "请先切换到「整个桌面」，再打开其他应用。",
+  "Open an installed app": "打开已安装的应用",
+  "Tasks send screenshots to the selected provider, including previews.":
+    "执行任务时会向所选服务商发送截图，预览也会发送。",
+  "Desktop tasks include screenshots. No audio. The key is kept only for this session.":
+    "桌面任务会发送截图，不发送音频。密钥仅在当前会话保留。",
+  Click: "点击",
+  "Double-click": "双击",
+  "Right-click": "右键点击",
+  "Type text": "输入文本",
+  Scroll: "滚动",
+  "Press keys": "按键",
+  "Move pointer": "移动鼠标",
+  Wait: "等待",
   "Listening to you…": "正在听…",
   "Deletion cancelled": "已取消删除",
   "Check your OpenAI API key.": "请检查 OpenAI API 密钥。",
@@ -342,7 +406,7 @@ const simplifiedChinese = {
   "Audio processing fell behind. Microphone stopped.":
     "语音处理跟不上，已停止收音。",
   "Local speech detection failed.": "本地语音检测失败。",
-  "Read replies aloud on this Mac": "在本机朗读回复",
+  "Read replies aloud on this device": "在本机朗读回复",
   "Speak to interrupt. Headphones help prevent feedback.":
     "开口即可打断朗读。建议戴耳机以减少回声。",
   "Onset ": "检测开口 ",
@@ -369,6 +433,19 @@ const simplifiedChinese = {
   "Interface language": "界面语言",
   "Command language": "指令语言",
   "Speech input model": "语音输入模型",
+  "Vision model": "视觉模型",
+  "For cloud voice, save a key under OpenAI API · Realtime.":
+    "使用云端语音时，请在 OpenAI API · Realtime 中保存密钥。",
+  "Check OpenAI realtime voice in Settings or start local Whisper.":
+    "请在设置中检查 OpenAI 实时语音，或启动本地 Whisper。",
+  "OpenAI API credits are exhausted. Check billing for your Realtime key.":
+    "OpenAI API 余额已用尽，请检查 Realtime 密钥所属组织的账单。",
+  "OpenAI API quota reached. Check your Realtime project limits.":
+    "OpenAI API 额度不足，请检查 Realtime 项目的用量限制。",
+  "Could not read the OpenAI Realtime key. Check Settings.":
+    "无法读取 OpenAI 实时语音密钥，请检查设置。",
+  "OpenAI transcribes speech. Your gateway receives the transcript and screenshots.":
+    "OpenAI 负责语音转写。网关接收转写文字和截图。",
   Transcription: "语音转写",
   "GPT Realtime sends captions in segments. Only the completed transcript controls your task.":
     "GPT Realtime 分段返回字幕。只有完整转写会用于执行任务。",
@@ -449,6 +526,12 @@ const simplifiedChinese = {
   "create text…": "正在创建文本…",
   "Review desktop actions": "确认桌面操作",
   "Requested open": "已请求打开",
+  Opened: "已打开",
+  "Select the requested window before continuing.": "请先选择要操作的窗口。",
+  "Could not bring the requested app to the foreground.":
+    "未能将应用切到前台。请恢复窗口后重试。",
+  "The requested app lost focus or the target is covered.":
+    "应用已失去焦点或目标位置被遮挡，操作已停止。",
   "Response headers": "等待响应头",
   "Response body": "接收内容",
   Local: "本地处理",

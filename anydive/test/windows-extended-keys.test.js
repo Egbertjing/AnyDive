@@ -2,15 +2,21 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 Object.defineProperty(process, "platform", { value: "win32" });
-const sent = [];
+const sent = [],
+  mouse = [],
+  down = new Set();
 const user32 = {
   func: (signature) =>
-    signature.includes("SendInput")
-      ? (count, input) => {
-          sent.push(Buffer.from(input));
-          return count;
-        }
-      : () => 1,
+    signature.includes("GetAsyncKeyState")
+      ? (vk) => (down.has(vk) ? -32768 : 0)
+      : signature.includes("mouse_event")
+        ? (...args) => mouse.push(args)
+        : signature.includes("SendInput")
+          ? (count, input) => {
+              sent.push(Buffer.from(input));
+              return count;
+            }
+          : () => 1,
 };
 const koffi = require.resolve("koffi");
 require.cache[koffi] = {
@@ -20,6 +26,39 @@ require.cache[koffi] = {
   exports: { load: () => user32 },
 };
 const driver = require("../app/native");
+
+test("Pilot recognises its own drag and held modifier but yields to manual input", () => {
+  driver.mouseButton({}, true);
+  down.add(1);
+  assert.equal(driver.physicalClick(), false);
+  down.add(2);
+  assert.equal(driver.physicalClick(), true);
+  down.delete(2);
+  driver.mouseButton({}, false);
+  assert.equal(driver.physicalClick(), true);
+  down.clear();
+  driver.modifier("shift", true);
+  down.add(16);
+  down.add(160);
+  assert.equal(driver.typing(), false);
+  down.add(161);
+  assert.equal(driver.typing(), true);
+  down.delete(161);
+  driver.modifier("shift", false);
+  assert.equal(driver.typing(), true);
+  down.clear();
+  sent.length = 0;
+  driver.scroll(-120, 40);
+  assert.deepEqual(
+    mouse.splice(0).map((a) => [a[0], a[3]]),
+    [
+      [2, 0],
+      [4, 0],
+      [2048, 120],
+      [4096, 40],
+    ],
+  );
+});
 const events = () =>
   sent
     .splice(0)

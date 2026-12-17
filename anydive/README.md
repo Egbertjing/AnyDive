@@ -1,92 +1,89 @@
 # AnyDive
 
-用文字或语音操作桌面，默认先预览。基于 [Opensky](https://github.com/saadkamal/opensky) 的跨平台 Electron 客户端，移植了 [Freefall](https://github.com/walidboulanouar/freefall) 的试运行、输入风险检查、画面变化检测和重复操作保护。一个进程入口，一套动作协议，无需另启 Python 服务。具体来源见 [NOTICE.md](NOTICE.md)。
+**English** · [简体中文](README_zh.md)
 
-## 快速开始
+Control the desktop with text or voice. The Electron client starts in Preview and uses one action protocol. It builds on Opensky and adapts Freefall's dry runs, input checks, screen change detection and repeat protection. No separate Python service is needed. See [third-party notices](NOTICE.md).
 
-建议使用 Node.js 24 和 npm，最低 Node.js 22.13。在项目根目录执行以下命令。
+## Quick start
+
+For the Windows x64 installer, see [Windows setup](docs/windows.md). To build from source, use Node.js 24 and npm. The minimum Node.js version is 22.13. Run these commands in the `anydive` directory.
 
 ```sh
 npm ci
 npm start
 ```
 
-1. 首次打开可跳过模型配置。输入 `label 你好` 查看临时标注，输入 `向下滚动` 查看下一步。使用中文系统时，界面自动显示中文。指令语言可以单独选择。
-2. 点击输入框旁边的「预览」进入偏好设置。关闭「试运行（仅预览）」后进入「控制」模式，设置立即保存，当前会话结束。先在空白文档里测试。切换模式不会执行旧计划，需要重新发出指令。
-3. 用 Ctrl + Space 唤出窗口，冲突时查看设置中的实际快捷键。点击停止或按 Esc 中断任务，再按一次 Esc 可收起窗口。macOS 模拟鼠标和键盘需要辅助功能授权，屏幕分析和语音分别需要屏幕录制和麦克风权限。
-4. 如需理解屏幕，可在连接设置中选择 ChatGPT（Codex CLI）、Gemini、OpenAI、OpenRouter、Vercel、兼容 API 或本地服务。语音能力依赖所选连接。详见 [本地模型和 Whisper](docs/local.md) 与 [Linux 设置](docs/linux.md)。
+1. Skip model setup to try `label Hello` or preview `scroll down`. English is the default interface language. Select **Settings → Preferences → Interface language → 简体中文** and save to switch. Command language has a separate setting.
+2. Select the **Preview** badge, then disable **Preview actions** to enter Control. The preference is saved immediately and ends the current session. Submit a new command in a blank document to test it.
+3. Press **Ctrl + Space** to summon the bar. Check Settings for the active shortcut if another app uses it. Use **Stop** or **Esc** to interrupt work. Press Esc again to dismiss the bar.
+4. Select ChatGPT via Codex CLI, Gemini, OpenAI, OpenRouter, Vercel, a compatible gateway or a local service under **Connection**. Voice availability depends on the connection. See [local models and Whisper](docs/local.md) and [Linux setup](docs/linux.md).
 
-**预览限制的是桌面操作。** 已连接的模型仍可能接收提示词、画面和音频。模型提出第一批动作时，预览会标注位置、列出步骤并停止会话。输入文本只显示字符数。纯问答、屏幕标注仍可使用。控制模式下，本地快捷指令可直接操作桌面，自动看屏可以直接点击、输入并发送消息。请阅读 [隐私和已知限制](SECURITY.md)。
+**Preview still allows model requests, screenshots and audio.** It can show positions, steps and annotations without sending desktop input. A Windows trace can include proposed text. In Control, local shortcuts and visual tasks can click, type and send messages immediately. Read [Privacy and limits](SECURITY.md).
 
-### 从旧版迁移
+### Migrating settings
 
-- 如果旧版配置目录里有 `.legacy-storage`，并且保存的密钥依赖旧版钥匙串服务，可在启动时将 `ANYDIVE_LEGACY_KEYCHAIN_NAME` 设为原应用名（区分大小写，不含 ` Safe Storage` 后缀）。此项只对带标记的 macOS 安装版生效。无需在这里填入密钥。
-- 自定义语法约束使用 `ANYDIVE_DSL_GRAMMAR`，构建签名使用 `ANYDIVE_SIGN_IDENTITY` 或 `dist/.anydive-identity`。升级前请将旧配置值移到对应位置。
+- For a packaged Mac installation with a `.legacy-storage` marker, set `ANYDIVE_LEGACY_KEYCHAIN_NAME` to the old case-sensitive app name without the ` Safe Storage` suffix if saved keys use the old keychain service. Use the name only.
+- Migrate grammar and signing settings to `ANYDIVE_DSL_GRAMMAR` and `ANYDIVE_SIGN_IDENTITY` or `dist/.anydive-identity` respectively.
 
-## macOS 桌面权限
+## macOS desktop permissions
 
-从菜单栏的 AnyDive 图标选择「桌面权限…」，或进入「设置 → 权限」。点击「申请辅助功能和屏幕录制」，也可以按行单独申请。此入口不会开启语音、读取屏幕画面或调用模型。
+Choose **Desktop permissions** in the menu bar or **Settings → Permissions**. Request accessibility and screen recording together or separately. This step does not start voice, capture a frame or contact a model.
 
-在「系统设置 → 隐私与安全性」中分别为 AnyDive 打开「辅助功能」和「屏幕与系统音频录制」的开关。若之前拒绝过请求，可点击对应行进入系统设置。按系统提示重新打开同一份应用，然后点击「重新检查」。两行均显示就绪才表示权限已生效。开发时的 Electron 和打包版 AnyDive 可能需要分别授权。
+Enable AnyDive in **System Settings → Privacy & Security** under Accessibility and Screen & System Audio Recording. Reopen the same application if prompted and select **Recheck**. Both rows must be ready. Microphone access is separate. Development Electron and packaged AnyDive may need separate grants.
 
-本地临时签名的应用重新打包后，旧授权可能与新签名不匹配。若录屏列表缺少 AnyDive，请用列表底部的「＋」添加正在运行的那份 AnyDive.app。若开关已开但应用仍报告无权限，请从列表移除旧条目，再添加当前版本。按系统提示退出并重新打开。
+After rebuilding an ad hoc signed app, use **+** to add the running AnyDive.app if absent. If the setting is enabled but access fails, remove the old entry, add the current build and reopen it.
 
-在仓库中运行 `node scripts/check-mac-access.js` 可通过 macOS 启动服务核验打包版自身的权限。可在命令后指定 `.app` 路径。直接从终端运行包内可执行文件可能读到启动它的程序的授权。加上 `--frame` 会在已有录屏权限时抓取主屏幕一帧并解码，只输出尺寸，不保存或上传画面。
+Run `node scripts/check-mac-access.js` with an optional `.app` path. The script uses Launch Services so the result reflects the packaged application. A terminal launch can inherit the terminal's permissions. With permission, `--frame` captures and decodes one primary-display image, reports dimensions and discards it locally.
 
-## OpenAI 官方 API
+## Official OpenAI API
 
-选择「兼容 OpenAI 的 API」，基础 URL 填 `https://api.openai.com/v1`，再填写 OpenAI API 密钥和模型 ID（如 `gpt-6.1-sol`）。保存后，官方地址使用 Responses API。其他兼容网关继续用 Chat Completions。密钥与地址绑定，切换地址时请重新填写。文字指令不需要 Whisper。
+Choose **OpenAI-compatible API**. Supply the official v1 base address, your key and an accessible vision model ID. Saving the official address selects Responses. Other compatible gateways use Chat Completions. Changing the address clears its associated key. Text commands work without Whisper.
 
-点击「看屏」即可开启自动操作，偏好按服务商保存。换连接、密钥或 OpenAI 模型会关闭。预览只展示提议，控制模式执行键鼠动作。关闭看屏时，官方 API 不会收到屏幕画面。
+Windows sends images of the desktop or selected window automatically for visual tasks, including previews. Control enables desktop input. See [Windows setup](docs/windows.md). On macOS and Linux, Vision is saved per provider. Changing the provider, key or OpenAI model disables Vision.
 
-### 界面语言
+### Interface language
 
-默认显示英文。在 Settings → Preferences → Interface language 中选择「简体中文」，点击 Save changes 即可切换。切换回英文时，在「偏好设置 → 界面语言」中选择 English。界面和「连接 → 指令语言」分别保存。
+English is the default. Choose **Preferences → Interface language** and save to switch languages. **Connection → Language** controls commands separately.
 
-### macOS 实时语音
+### Realtime voice on macOS and Windows
 
-macOS 连接 OpenAI 官方地址时，默认使用 `gpt-realtime-2.1` 识别语音。点击麦克风后，语音片段会发送至 OpenAI，需要联网和有效的 API 密钥。在 Settings → Connection → Speech input model 中可以改选其他 API 模型。语音和视觉模型独立设置。
+The official connection defaults to `gpt-realtime-2.1` for speech. Using the microphone sends speech to OpenAI and requires network access and a valid key. Select **Settings → Connection → Speech input model** independently of the vision model. The Mac DMG built by `npm run dmg:mac` omits local transcription models.
 
-开发者使用 `npm run dmg:mac` 构建 DMG。安装包不含本地转写模型。
+- Transcription options include `gpt-live-transcribe`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `gpt-realtime-whisper`. Interim captions depend on the model.
+- GPT Realtime options include `gpt-realtime`, `gpt-realtime-mini`, `gpt-realtime-2.1` and `gpt-realtime-2.1-mini`. Tool calls are disabled for transcription. Only completed segments in recording order reach the task model. Recognition can change your words. Access and charges depend on the API project.
+- Choose a Windows target or set Vision on macOS before starting the microphone. Enabling realtime voice disables automatic listening at startup. Turn it off to use local Whisper.
+- Speaking pauses actions locally. Captions are informational. Try “Pause”, “Status”, “Continue”, “Cancel task” or a correction. The mic stays active while paused. **Stop** ends listening.
+- Silero detects speech locally. Uploaded speech can include about 300 ms of preceding audio. Nearby voices can trigger actions. Incomplete segments are buffered in memory during brief network interruptions. Retransmission may incur additional charges. Typed requests, manual pause and Stop discard unfinished transcripts.
+- The client waits about 288–480 ms for a pause and combines quick additions. Continuous speech can split at roughly three-second intervals, sometimes within words. A group is limited to 128 segments and about two minutes of pending audio. Exceeding the limits stops processing. Input already sent remains in effect.
+- Pilot can use a local image near speech onset and a current image for a visual request. It stops capture when the session ends. Live providers may have different streaming behavior.
+- The session retains up to 30 recent exchanges and older excerpts within a roughly 16,000-token text budget estimated from characters. Task state and receipts are separate. Settings shows timing for the last visual voice task.
+- Optional system narration is off by default. Speech, Esc or Stop interrupts it. Headphones reduce echo.
 
-- 转写模型包括 gpt-live-transcribe、gpt-4o-transcribe、gpt-4o-mini-transcribe 和 gpt-realtime-whisper。是否提供中间字幕取决于模型。
-- GPT Realtime 分组支持 gpt-realtime、gpt-realtime-mini、gpt-realtime-2.1 和 gpt-realtime-2.1-mini。此模式分段请求文字，禁用语音模型的工具调用。只有按录音顺序拼好的完整转写才会提交给任务模型。生成式模型可能听错或改写指令，模型访问和价格取决于你的 API 项目。
+### Visual control on macOS
 
-先选好看屏模式，再点麦克风。首次使用可能需要允许麦克风。开启实时语音会关闭启动时自动收音。关闭 OpenAI realtime voice 可切回原有的本地 Whisper 服务。
+- Packaged builds use ScreenCaptureKit at up to 15 FPS, keeping two buffers, excluding app windows and compositing the pointer. Electron provides a fresh screenshot when needed. Capture ends with cancellation, takeover or task completion. Requests include the latest image and optional high-resolution crop.
+- Responses over WebSocket accepts up to 16 desktop lines per batch. Leading movements, scrolls, sleeps and annotations can run after line validation. Clicks, typing and dragging wait for complete validation. Interruptions clear queued actions and release held input. Ordinary submissions run immediately. Deletion markers and recognized destructive shortcuts require confirmation. Unmarked buttons can still cause unintended changes.
+- Open the bar to interrupt and add instructions. Press Esc once to pause or twice within a second to end the session. With listening off, paused tasks and receipts remain in memory for 90 seconds.
+- Preferences controls speed, reasoning effort, service tier and budgets. Defaults are standard service, low effort, 15 minutes and 200,000 tokens counted from responses. Priority can cost more. Compare settings on the same task and starting screen.
+- See the [visual protocol and checks](docs/vision.md). The native component requires Swift. Use `npm run pack:mac` to package and verify signing.
 
-- 开口会在本机暂停正在执行的操作。字幕只供查看，收到完整转写后才提交。可以说「暂停」「进度如何」「继续」「取消任务」，或直接补充目标。暂停时麦克风仍在监听。点击停止可结束收音。
-- Silero 在本地检测语音，检测到说话后向 OpenAI 实时转写 API 发送音频，包含约 300 毫秒前导音频。转写另计费用。周围人的声音也可能触发操作。网络短暂中断时，只在内存中缓存并重传未完成的片段，可能产生重复转写费用。打字提交、手动暂停或停止时清除未完成的转写。
-- 根据语句时长等待约 288–480 毫秒的停顿，短间隔内的补充合并为一次请求。GPT Realtime 优先在短暂停顿处分段，连续讲话时约每 3 秒切段返回字幕，可能切到词中间。每组最多 128 段，未转写音频积压上限约两分钟。超出时明确停止，避免执行残缺指令。已发出的按键和点击无法撤回。在共享桌面上，主动接管会暂停自动操作。
+## DeepSeek text and visual tasks
 
-- 同时开启语音与视觉时，本地持续采集所选屏幕，语音开始时准备参考帧。提交视觉任务时可以附上参考帧和最新帧。空闲时不上传画面，关闭视觉或停止会话会结束采集。
-- 会话内保留最近最多 30 轮对话及更早的问答摘录，文本历史预算约 16,000 token，按字符估算。操作回执和当前任务单独维护。设置的性能栏显示最近一次视觉语音任务的分段延迟。
-- Settings → Connection → Read replies aloud on this Mac 可选用系统语音朗读回复，默认关闭。开口、按 Esc 或停止会话可打断。外放回声可能触发收音，建议使用耳机。
+Select DeepSeek V4.1 Flash and enter a session key or set `DEEPSEEK_API_KEY` before launch. Manually entered keys stay in memory until you switch providers or quit. The provider determines which version backs `deepseek-flash`.
 
-### macOS 视觉控制
+**Visual tasks** send a screenshot of the primary display or selected window on Windows. macOS and Linux require enabling Vision. Batches contain up to eight keyboard and pointer steps. This mode skips app and control lookup and frame comparisons. Preview prevents execution. Control requests confirmation for marked deletions and known deletion shortcuts. This connection has no voice mode.
 
-- 打包版用 ScreenCaptureKit 在任务中以最高 15 FPS 采集所选显示器，保留两个缓冲区。过滤本应用窗口，合成鼠标。新缓冲区暂不可用时，改用 Electron 获取新截图。任务结束、取消或接管后释放采集。每轮模型收到最新图片，按需附加局部高清图。接口不接收连续视频。
-- 使用官方 Responses WebSocket 及文本桌面工具。每批最多 16 行。批首连续的移动、滚动、等待和标注可逐行校验执行。点击、文字、拖拽等等待整批校验。中断时清空队列并释放按键。普通发送不再弹应用确认框。删除标记和已知删除快捷键需要确认。没有标记的图形按钮可能误操作。
-- 工作时用托盘或快捷键唤出输入框即可中断当前批次、补充指令。按一次 Esc 暂停，一秒内再按一次结束。关闭收音时，暂停的任务和回执在内存中保留 90 秒。
-- 「偏好设置 → OpenAI · 视觉控制与性能」设置速度、推理档、服务层和预算。默认标准层、低推理、15 分钟、20 万 Token，按每次返回的总用量累计。优先层可能额外收费。比较不同设置时使用相同的任务和起始画面。
-- 详情见 [视觉协议和测试](docs/vision.md)。macOS 原生模块需要 Swift 编译器，使用 npm run pack:mac 打包并校验签名。
+**Text only on macOS and Linux** sends text without images, audio, control trees or app lists. Use “open” and an exact display name. Restart to refresh the catalog. Missing or ambiguous targets are skipped.
 
-## DeepSeek 文字指令与看屏操作
+A complex text plan has one to eight steps. The client checks declared launch targets against the steps and installed apps. A malformed plan or target mismatch allows one correction. Completed actions are never retried automatically. Plans can open applications, create text files, click uniquely matched visible accessibility controls, type, press keys, scroll and wait. Check the focus and recipient yourself. The model receives no visual feedback in this mode. Control permits immediate launch and requires confirmation to create a file. Interruptions leave completed actions in place.
 
-在「连接」中选择 DeepSeek V4.1 Flash，输入本次会话的 API 密钥或在启动前设置 DEEPSEEK_API_KEY。手动输入的密钥仅存在于内存，保存其他服务商或退出应用时清除。请求固定发往 https://api.deepseek.com/chat/completions，使用官方别名 deepseek-flash，实际版本由服务商决定。
+Files have random names under the app data Documents folder. On macOS and Linux, a batch can open its newest file in multiple apps. Windows Start shortcuts do not accept file arguments. A launch receipt cannot confirm window readiness.
 
-**看屏操作**　点击「看屏」后，在请求时向 DeepSeek 发送主屏幕截图。复用通用鼠标键盘动作，每轮最多 8 步，不根据画面差异暂停，不查应用目录或控件树。预览不会执行操作。控制模式下只确认已标记的删除及已知删除快捷键。此连接不启用语音。
+Text-only timing covers HTTP headers, response body, local processing and confirmation. Body time may include generation. Local time includes launch requests and per-step checks. The target's final rendering time is excluded.
 
-**仅文字**　未开启看屏时，模型只接收文字。输入「打开」加本机应用显示名即可本地匹配。启动时从系统应用目录、开始菜单或桌面条目建立索引，重名和未匹配的名称不会自动启动。安装应用后请重启以更新索引。仅文字模式不向模型发送应用清单、截图、控件树或音频。
+## Offline demo
 
-仅文字模式的复杂指令由模型一次规划 1–8 步。执行前核对声明的启动目标和步骤是否一一对应，再检查本机是否存在目标。格式错误或目标不一致时最多重新规划一次，已执行的动作不会重试。可组合打开应用、创建纯文本、按控件标签点击、输入、按键、滚动和等待。点击要求本机可访问性接口中存在唯一匹配的可见控件，输入焦点和收件人需要自行核对。纯文本模式没有远程视觉反馈，不能保证规划完整。预览可检查步骤，控制模式下打开应用直接执行，创建文件仍需确认。执行中断不会回滚已完成的步骤。
-
-新文件保存在应用数据目录的 Documents 子目录，文件名随机生成。macOS 和 Linux 可把同一批中最近新建的文件交给多个应用打开。Windows 开始菜单快捷方式暂不支持传入文件。收到系统的启动回执不保证目标窗口已经加载完成。
-
-仅文字模式的结果栏分别显示等待 HTTP 响应头、接收响应体、本地处理和计划确认耗时。接收响应体可能包含生成时间，本地处理包含系统启动请求和其他逐步核验。计时不包含应用最终绘制窗口的时间。
-
-## 离线演示
-
-以下命令只需要 Node.js。无需安装依赖，无需密钥，不读取屏幕或驱动鼠标键盘。
+These Node.js examples need no installed dependencies, credentials, screenshots or input control.
 
 ```sh
 npm run demo
@@ -94,19 +91,19 @@ npm run demo -- 向下滚动
 npm run demo -- "scroll up by 4 notches"
 ```
 
-在控制模式实际滚动成功后，15 秒内输入 `再滚一次` 或 `again` 可重复相同距离。详见 [本地命令](docs/commands.md)。
+After a successful local scroll in Control, use `again` or `再滚一次` within 15 seconds to repeat the distance. See [local commands](docs/commands.md).
 
-## 开发与验证
+## Development and verification
 
-| 命令 | 用途 |
+| Command | Purpose |
 | --- | --- |
-| `npm run check` | 格式检查和 Node 测试，网关测试需要本机回环端口 |
-| `npm run smoke` | 临时 Electron 窗口，模拟模型、麦克风、截图及剪贴板 |
-| `npm run pack` | 在 dist 下生成本机应用目录 |
-| `npm run dist` | 生成本机分发包，禁用发布 |
+| `npm run check` | Formatting and Node tests. Gateway tests require a loopback port. |
+| `npm run smoke` | Temporary Electron windows with simulated models, audio, capture and clipboard. |
+| `npm run pack` | Build the unpacked application under dist. |
+| `npm run dist` | Build local distribution packages with publishing disabled. |
 
-代码从 [主进程](app/main.js) 进入。macOS 官方 OpenAI 看屏走 [视觉执行器](app/pilot/execute.js)，其他模式使用 [动作预检](app/freefall/plan.js)，整批校验后才允许执行。预览只产生描述和标注。非纯视觉模式继续使用[目标核验](app/controls/guard.js)。后台画面筛选只用于 Gemini Live 及其 OpenRouter 通路，工具结果仍使用新画面。
+The [main process](app/main.js) routes official OpenAI vision on macOS and Windows and custom Windows vision gateways to the [Pilot executor](app/pilot/execute.js). Custom gateways prefer structured tools, validate complete replies and replan after each screen check. Other connections use [action preflight](app/freefall/plan.js). Nonvisual paths retain [target verification](app/controls/guard.js). Gemini Live and its OpenRouter route filter background images while keeping fresh tool results.
 
-项目只保留一套桌面端。Freefall 的 Swift 客户端、Python 服务、MCP 服务及独立后台操控模式未合入。移除了上游安装器、自动更新和宣传素材。macOS 构建可本地测试，Windows 和 Linux 请分别在目标平台验证。
+The desktop client excludes the separate Freefall Swift app, Python and MCP services, background automation, upstream installers, updater and promotional materials. See [Windows setup](docs/windows.md) for window selection, input checks, builds and tests.
 
 [MIT License](LICENSE)

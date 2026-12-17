@@ -35,24 +35,38 @@ function watchMovement(mode) {
   };
 }
 
-function alignWindowsPointer(target, current, screen, move, mode) {
-  const atTarget = (p) => p.x === target.x && p.y === target.y;
-  if (atTarget(current)) return;
-  const physical = screen.dipToScreenPoint(target);
-  move(physical);
-  const observed = screen.getCursorScreenPoint();
-  if (atTarget(observed)) return;
-  if (mode && !movedDuringAction(mode, target, observed)) {
-    move(physical);
-    if (atTarget(screen.getCursorScreenPoint())) return;
+class PointerAlignmentError extends Error {
+  constructor() {
+    super("Could not verify the pointer position.");
   }
-  throw Error("Paused · The pointer moved off target");
 }
 
-function windowsTyping(held) {
+function alignWindowsPointer(target, screen, driver, mode) {
+  // At fractional scaling Electron can report the neighbouring logical
+  // coordinate even when GetCursorPos exactly matches SetCursorPos.
+  const physical = screen.dipToScreenPoint(target);
+  for (let attempt = 0; ; attempt++) {
+    const actual = driver.cursorPosition();
+    if (actual.x === physical.x && actual.y === physical.y) return;
+    if (
+      driver.typing() ||
+      driver.physicalClick() ||
+      movedDuringAction(
+        mode,
+        screen.screenToDipPoint(physical),
+        screen.screenToDipPoint(actual),
+      )
+    )
+      throw Error("Paused · You took control");
+    if (attempt === 2) throw new PointerAlignmentError();
+    driver.move(physical);
+  }
+}
+
+function windowsTyping(held, ignored) {
   for (let vk = 8; vk < 223; vk++) {
     if (vk >= 0xc3 && vk <= 0xda) continue;
-    if (held(vk) < 0) return true;
+    if (!ignored?.has(vk) && held(vk) < 0) return true;
   }
   return false;
 }
@@ -61,6 +75,7 @@ module.exports = {
   pointerMode,
   movedDuringAction,
   watchMovement,
+  PointerAlignmentError,
   alignWindowsPointer,
   windowsTyping,
 };

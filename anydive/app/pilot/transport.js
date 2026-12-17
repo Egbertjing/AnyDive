@@ -1,5 +1,5 @@
 const WebSocket = require("ws");
-const { tool } = require("./dsl");
+const { tool, desktopFunction } = require("./dsl");
 const { openAIBase } = require("../gateway-url");
 const url = openAIBase + "/responses";
 const auth = (key) => ({ Authorization: "Bearer " + key });
@@ -171,24 +171,7 @@ class Transport {
         ...base,
         tools: [
           this.wrapped
-            ? {
-                type: "function",
-                name: "desktop",
-                description: tool.description,
-                strict: true,
-                parameters: {
-                  type: "object",
-                  properties: {
-                    commands: {
-                      type: "string",
-                      description:
-                        "The newline-delimited desktop command batch.",
-                    },
-                  },
-                  required: ["commands"],
-                  additionalProperties: false,
-                },
-              }
+            ? { type: "function", ...desktopFunction }
             : this.grammar
               ? tool
               : { ...tool, format: { type: "text" } },

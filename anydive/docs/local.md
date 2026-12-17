@@ -1,5 +1,7 @@
 # Run AnyDive locally
 
+**English** · [简体中文](local_zh.md)
+
 If you want to say “scroll down” or point to a button without a cloud account, start with **Ollama and Whisper**. If you already use [MonstarX Studio](https://github.com/saadkamal/monstarx-studio), load a vision model there and skip Ollama. For live questions about a changing screen, try **MiniCPM Live**.
 
 Once the models are downloaded, all three routes can run with the internet disconnected. There’s no API key or per-minute charge. The local servers run separately from AnyDive. Choose one route and follow its setup below.

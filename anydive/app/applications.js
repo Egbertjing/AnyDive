@@ -175,7 +175,24 @@ async function discover(
       entries.push({ path: file, names });
     }
   }
-  return new Catalog(entries);
+  const catalog = new Catalog(entries);
+  // Modern Windows can have only a packaged Start entry for these tools.
+  if (win && env.SystemRoot) {
+    for (const [file, names] of [
+      ["notepad.exe", ["Notepad", "记事本"]],
+      ["calc.exe", ["Calculator", "计算器"]],
+      ["mspaint.exe", ["Paint", "画图"]],
+    ]) {
+      const exe = path.join(env.SystemRoot, "System32", file);
+      const stat = await fs.lstat(exe).catch(() => null);
+      if (!stat?.isFile() || stat.isSymbolicLink()) continue;
+      const entry = { path: exe, names };
+      for (const name of names)
+        if (catalog.find(name) === undefined)
+          catalog.names.set(normalize(name), entry);
+    }
+  }
+  return catalog;
 }
 async function refresh() {
   const catalog = await discover();
