@@ -267,7 +267,7 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 ## Contributors
 
-JoyAI Team, Shuai Dong, Haiyuan Wang, Yongfu Zhu, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
+JoyAI Team, Shuai Dong, Haiyuan Wang, Yongfu Zhu, Wenzheng Chang, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
 
 Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
 
