@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>One framework for computer-use and robot-use agents.</strong><br>
+  <strong>Any OS. Any device. CUA and RUA. One unified framework.</strong><br>
   Control computers and robots by voice in real time. Interrupt, correct or continue at any point.
 </p>
 

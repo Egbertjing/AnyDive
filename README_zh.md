@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>电脑操作与机器人控制的统一框架</strong><br>
+  <strong>Any OS. Any device. CUA and RUA. One unified framework.</strong><br>
   用语音实时操作电脑、指挥机器人。执行过程中，随时可以打断、改口或继续。
 </p>
 
