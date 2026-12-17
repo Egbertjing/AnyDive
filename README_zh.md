@@ -6,6 +6,7 @@
 </h1>
 
 <p align="center">
+  <strong>京东探索研究院</strong>出品<br>
   <a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
 </p>
 
