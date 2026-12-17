@@ -1,0 +1,9 @@
+tools:
+  - class_name: benchmarks.sim.tool.EnvironmentTool
+    config:
+      type: native
+      env_class: benchmarks.sim.robodojo.sim_env.RoboDojoSimEnv
+      server_n: ${oc.env:ROBODOJO_SERVER_N}
+      apps_per_gpu: ${oc.env:ROBODOJO_APPS_PER_GPU,8}
+      response_budget: ${oc.env:ROBODOJO_RESPONSE_BUDGET,null}
+      log_dir: ${oc.env:ANYDIVE_LOG_DIR}

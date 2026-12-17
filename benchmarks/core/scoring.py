@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+WILSON_Z_95 = 1.959963984540054
+
+
+def wilson_ci(successes: float, total: int, *, z: float = WILSON_Z_95) -> dict[str, float]:
+    if total <= 0:
+        return {"mean": 0.0, "low": 0.0, "high": 0.0, "half_width": 0.0}
+    p = max(0.0, min(1.0, float(successes) / float(total)))
+    z2 = z * z
+    denom = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denom
+    margin = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)) / denom
+    low = max(0.0, center - margin)
+    high = min(1.0, center + margin)
+    return {
+        "mean": p,
+        "low": low,
+        "high": high,
+        "half_width": (high - low) / 2.0,
+    }
+
+
+def percentile(values: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    xs = sorted(values)
+    if len(xs) == 1:
+        return float(xs[0])
+    pos = (q / 100.0) * (len(xs) - 1)
+    lo = int(math.floor(pos))
+    hi = min(len(xs) - 1, lo + 1)
+    frac = pos - lo
+    return float(xs[lo] * (1.0 - frac) + xs[hi] * frac)
+
+
+def load_jsonl_records(path: str | Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    with Path(path).open("r", encoding="utf-8") as f:
+        for line in f:
+            stripped = line.strip()
+            if stripped:
+                records.append(json.loads(stripped))
+    return records
+
+
+def summarize_records(
+    records: list[dict[str, Any]],
+    *,
+    step: int = 0,
+    run_tag: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if not records:
+        return {
+            "step": step,
+            "episodes": 0,
+            "score": 0.0,
+            "wilson_95_ci": wilson_ci(0, 0),
+            "by_data_source": {},
+            "end_reasons": {},
+            "turns": {"mean": 0.0, "median": 0.0, "max": 0},
+            "run_tag": run_tag,
+        }
+
+    by_source_scores: dict[str, list[float]] = defaultdict(list)
+    by_source_turns: dict[str, list[int]] = defaultdict(list)
+    end_reasons: Counter[str] = Counter()
+    all_scores: list[float] = []
+    all_turns: list[int] = []
+    think_latencies: list[float] = []
+    event_latencies: list[float] = []
+    completion_tokens: list[int] = []
+
+    detected_tag = run_tag
+    for rec in records:
+        score = float(rec.get("score", 0.0))
+        source = str(rec.get("data_source", "default"))
+        turns = int(rec.get("num_turns", 0))
+        all_scores.append(score)
+        all_turns.append(turns)
+        by_source_scores[source].append(score)
+        by_source_turns[source].append(turns)
+
+        reason = _extract_end_reason(rec)
+        end_reasons[reason] += 1
+
+        if detected_tag is None and isinstance(rec.get("run_tag"), dict):
+            detected_tag = rec["run_tag"]
+
+        for turn in rec.get("turns") or []:
+            if isinstance(turn, dict) and "think_wall_s" in turn:
+                think_latencies.append(float(turn["think_wall_s"]))
+            if isinstance(turn, dict) and "completion_tokens" in turn:
+                completion_tokens.append(int(turn["completion_tokens"]))
+
+        metrics = rec.get("metrics") or (rec.get("extra_fields") or {}).get("metrics") or {}
+        if isinstance(metrics, dict):
+            for lat in metrics.get("event_reaction_latencies_s") or []:
+                event_latencies.append(float(lat))
+
+    total = len(all_scores)
+    total_score = sum(all_scores)
+    mean_score = total_score / total
+
+    by_data_source: dict[str, Any] = {}
+    for source in sorted(by_source_scores):
+        s_scores = by_source_scores[source]
+        s_turns = by_source_turns[source]
+        s_sum = sum(s_scores)
+        s_len = len(s_scores)
+        by_data_source[source] = {
+            "episodes": s_len,
+            "successes": int(round(s_sum)),
+            "score": s_sum / s_len,
+            "wilson_95_ci": wilson_ci(s_sum, s_len),
+            "turns": {
+                "mean": sum(s_turns) / s_len if s_turns else 0.0,
+                "median": percentile([float(t) for t in s_turns], 50.0),
+                "max": max(s_turns) if s_turns else 0,
+            },
+        }
+
+    summary: dict[str, Any] = {
+        "step": step,
+        "episodes": total,
+        "successes": int(round(total_score)),
+        "score": mean_score,
+        "wilson_95_ci": wilson_ci(total_score, total),
+        "by_data_source": by_data_source,
+        "end_reasons": dict(sorted(end_reasons.items())),
+        "turns": {
+            "mean": sum(all_turns) / total,
+            "median": percentile([float(t) for t in all_turns], 50.0),
+            "max": max(all_turns),
+        },
+    }
+    if think_latencies or event_latencies or completion_tokens:
+        summary["realtime_metrics"] = {
+            "think_wall_s_p50": percentile(think_latencies, 50.0),
+            "think_wall_s_p95": percentile(think_latencies, 95.0),
+            "mean_completion_tokens_per_turn": (
+                sum(completion_tokens) / len(completion_tokens) if completion_tokens else 0.0
+            ),
+            "event_reaction_s_p50": percentile(event_latencies, 50.0),
+            "event_reaction_s_p95": percentile(event_latencies, 95.0),
+            "events_measured": len(event_latencies),
+        }
+    if detected_tag is not None:
+        summary["run_tag"] = detected_tag
+    return summary
+
+
+def to_compact_summary(summary: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "step": int(summary["step"]),
+        "episodes": int(summary["episodes"]),
+        "score": float(summary["score"]),
+        "by_data_source": {
+            source: {
+                "episodes": int(entry["episodes"]),
+                "score": float(entry["score"]),
+            }
+            for source, entry in sorted(summary["by_data_source"].items())
+        },
+    }
+
+
+def format_summary_table(summary: dict[str, Any]) -> str:
+    ci = summary.get("wilson_95_ci") or {}
+    hw = ci.get("half_width", 0.0) * 100.0
+    lines = [
+        f"Overall: {summary['score'] * 100:.2f}% ± {hw:.2f}% "
+        f"({summary.get('successes', 0)}/{summary['episodes']})  "
+        f"[turns mean={summary['turns']['mean']:.1f}, median={summary['turns']['median']:.1f}, max={summary['turns']['max']}]"
+    ]
+    for source, entry in summary.get("by_data_source", {}).items():
+        s_ci = entry.get("wilson_95_ci") or {}
+        s_hw = s_ci.get("half_width", 0.0) * 100.0
+        lines.append(
+            f"  - {source:<16} {entry['score'] * 100:6.2f}% ± {s_hw:4.2f}% "
+            f"({entry.get('successes', 0)}/{entry['episodes']})"
+        )
+    if summary.get("end_reasons"):
+        reasons_str = ", ".join(f"{k}={v}" for k, v in summary["end_reasons"].items())
+        lines.append(f"End reasons: {reasons_str}")
+    rt = summary.get("realtime_metrics")
+    if rt:
+        lines.append(
+            f"Latency: think p50={rt['think_wall_s_p50']:.2f}s, p95={rt['think_wall_s_p95']:.2f}s, "
+            f"mean_tok/turn={rt['mean_completion_tokens_per_turn']:.1f}"
+        )
+        if rt.get("events_measured"):
+            lines.append(
+                f"Events ({rt['events_measured']}): reaction p50={rt['event_reaction_s_p50']:.2f}s, "
+                f"p95={rt['event_reaction_s_p95']:.2f}s"
+            )
+    return "\n".join(lines)
+
+
+def _extract_end_reason(rec: dict[str, Any]) -> str:
+    if "end_reason" in rec and rec["end_reason"]:
+        return str(rec["end_reason"])
+    extra = rec.get("extra_fields") or {}
+    if isinstance(extra, dict):
+        if extra.get("end_reason"):
+            return str(extra["end_reason"])
+        if extra.get("env_end_reason"):
+            return str(extra["env_end_reason"])
+        episode = extra.get("episode")
+        if isinstance(episode, dict) and "done" in episode:
+            if episode.get("done"):
+                return "env_success" if episode.get("success") else "env_fail"
+            return "budget_or_parse"
+    return "unknown"

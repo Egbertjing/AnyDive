@@ -1,0 +1,113 @@
+const { existsSync } = require("node:fs");
+const { join } = require("node:path");
+module.exports = async ({
+  appOutDir,
+  electronPlatformName,
+  arch,
+  packager,
+}) => {
+  const cpu = require("builder-util").Arch[arch];
+  const root =
+    electronPlatformName === "darwin"
+      ? join(
+          appOutDir,
+          packager.appInfo.productFilename + ".app",
+          "Contents",
+          "Resources",
+        )
+      : join(appOutDir, "resources");
+  if (electronPlatformName === "darwin") {
+    require("node:child_process").execFileSync(
+      "xcrun",
+      [
+        "swiftc",
+        "-O",
+        "-target",
+        (cpu === "x64" ? "x86_64" : cpu) + "-apple-macosx13.0",
+        "-emit-library",
+        "-Xlinker",
+        "-install_name",
+        "-Xlinker",
+        "@rpath/Screen.dylib",
+        "packaging/native/Screen.swift",
+        "-o",
+        join(root, "Screen.dylib"),
+      ],
+      { stdio: "inherit" },
+    );
+  }
+  const entries = require("@electron/asar")
+    .listPackage(join(root, "app.asar"))
+    .map((s) => s.replaceAll("\\", "/"));
+  const extra = entries.find(
+    (s) => !/^\/(app|assets|node_modules|package\.json)(\/|$)/.test(s),
+  );
+  if (extra || !entries.includes("/app/main.js"))
+    throw Error(
+      "Unexpected package contents: " + (extra || "missing app/main.js"),
+    );
+  const buildTool = entries.find((s) =>
+    /\/node_modules\/(?:@electron\/asar|electron-builder|electron-winstaller|glob)\/package\.json$/.test(
+      s,
+    ),
+  );
+  if (buildTool)
+    throw Error("Unexpected build dependency in app: " + buildTool);
+  for (const file of [
+    "/app/compatibility.js",
+    "/app/dictation.js",
+    "/app/narrator.js",
+    "/app/pilot/memory.js",
+    "/app/speech-models.js",
+    "/app/silero.js",
+    "/app/pilot/stream.js",
+    "/assets/silero_vad.onnx",
+    "/assets/silero-license.txt",
+    "/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+    "/app/deepseek.js",
+    "/app/responses.js",
+    "/app/applications.js",
+    "/app/documents.js",
+    "/app/freefall/plan.js",
+    "/app/freefall/change.js",
+    "/app/freefall/safety.js",
+    "/app/freefall/redact.js",
+    "/app/bar-bounds.js",
+    "/app/gateway-url.js",
+    "/app/chat-stream.js",
+    "/app/controls/worker.js",
+    "/app/controls/review-preload.js",
+    "/app/controls/review.html",
+    "/app/controls/review.css",
+    "/app/controls/mac.js",
+    "/app/controls/linux.js",
+    "/app/controls/windows.js",
+    "/app/label-worker.js",
+    "/node_modules/tesseract-wasm/dist/tesseract-core.wasm",
+    "/node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm",
+    "/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+  ]) {
+    if (!entries.includes(file))
+      throw Error("Missing application file: " + file);
+  }
+  if (electronPlatformName === "linux") return;
+  const name = "koffi-" + electronPlatformName + "-" + cpu;
+  if (
+    !existsSync(
+      join(
+        root,
+        "app.asar.unpacked",
+        "node_modules",
+        "@koromix",
+        name,
+        electronPlatformName + "_" + cpu,
+        "koffi.node",
+      ),
+    )
+  )
+    throw Error(
+      "Missing " +
+        name +
+        ". Install dependencies on the target platform before packaging.",
+    );
+};

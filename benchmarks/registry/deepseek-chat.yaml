@@ -1,0 +1,15 @@
+name: deepseek-chat
+transport: openai_chat
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
+model: deepseek-chat
+profile: deepseek_chat
+default_context_policy: windowed_images:8
+capabilities:
+  vision: true
+  max_context: 131072
+  max_images: 64
+sampling:
+  temperature: 0.0
+  top_p: 0.95
+  max_tokens: 4096

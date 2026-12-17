@@ -1,0 +1,234 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/anydive-dark.svg">
+    <img src="docs/media/anydive-light.svg" alt="AnyDive" width="320">
+  </picture>
+</h1>
+
+<p align="center">
+  <a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
+</p>
+
+<p align="center">
+  <strong>Any OS. Any device. CUA and RUA. One unified framework.</strong><br>
+  用语音实时操作电脑、指挥机器人。执行过程中，随时可以打断、改口或继续。
+</p>
+
+<p align="center">
+  <a href="https://github.com/jd-opensource/AnyDive/raw/refs/heads/main/artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
+  <a href="#rua-setup"><img src="https://img.shields.io/badge/%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%BC%94%E7%A4%BA-3454F5?style=for-the-badge" alt="体验机器人演示"></a>
+</p>
+
+https://github.com/user-attachments/assets/124c2957-7669-4ac8-a769-6c9ccf7e65ea
+
+[AnyDive Windows 版演示视频](docs/media/AnyDive-Full.mp4) · [机械臂操作电脑](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [Mac 安装包校验](artifacts/anydive-macos-arm64/)
+
+## 功能对比
+
+| 功能 | OpenSky | Freefall | **AnyDive** |
+| :--- | :---: | :---: | :---: |
+| 实时语音控制 | ✅ | ✅ | **✅** |
+| 流式动作执行 | ✅ | ✅ | **✅** |
+| 本地检测到疑似语音时，提前暂缓下一次键鼠操作 | ❌ | ❌ | **✅** |
+| 输入中断时记录已发出的字符数 | ❌ | ❌ | **✅** |
+| 暂停后只读追问，再继续原任务 | ❌ | ❌ | **✅** |
+| 远程控制 AndroidWorld 设备 | ❌ | ❌ | **✅** |
+| 单臂与双臂仿真操作 · LIBERO 与 RoboDojo | ❌ | ❌ | **✅** |
+| 机械臂运动中实时重规划 | ❌ | ❌ | **✅** |
+| 机械臂通过仿真键鼠操作电脑 · ROSWorld | ❌ | ❌ | **✅** |
+| 机器人任务轨迹评测与评分 | ❌ | ❌ | **✅** |
+
+<sub>✅ 支持　·　❌ 对比版本中未确认有同等功能</sub>
+
+## 快速开始
+
+AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（Robot-Use Agent，机器人操作智能体）** 放在同一套框架里。无论是让电脑跨应用完成任务，还是指挥机械臂操作键鼠，都可以用语音或文字实时调整指令。
+
+| 想做什么 | 从哪里开始 | 运行环境 |
+| --- | --- | --- |
+| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [CUA · AnyDive 桌面端](#anydive-macos) | Apple Silicon Mac |
+| **用语音指挥仿真机器人**，让单臂或双臂抓取、移动和摆放物体 | [RUA ① · LIBERO 与 RoboDojo](#rua-manipulation) | Linux 仿真服务 + 浏览器 |
+| **让机器人操作电脑**，用仿真键鼠控制 Ubuntu，执行途中也能调整指令 | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU 服务器 + 浏览器 |
+
+目前可用的桌面客户端支持 Apple Silicon Mac，可独立运行。两套 RUA 演示运行在仿真服务器上，通过浏览器控制。
+
+<a id="anydive-macos"></a>
+
+## AnyDive macOS
+
+1. 打开 [DMG 文件页](artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg)，选择 **Download raw file**，打开磁盘映像并把 **AnyDive** 拖进「应用程序」。这份开发包采用临时签名，尚未经过 Apple 公证，更新后系统可能要求重新授权。
+2. 进入 **Settings → Connection**。使用 OpenAI 官方 API 时，选择 **OpenAI-compatible API**，基础地址填 `https://api.openai.com/v1`，输入自己的 API 密钥和可用的视觉模型 ID，点击 **Save changes**。在 **Preferences → Interface language** 可切换简体中文。
+3. 进入 **Permissions**，按需允许屏幕录制和辅助功能，再点 **Recheck**。前者用于看屏，后者用于键鼠操作。只有使用语音时才需要麦克风。
+4. 在悬浮栏开启 **Vision**。**Preview** 只显示计划，切到 **Control** 才会执行。试着输入「打开计算器，计算 37 × 16」，检查结果是否为 **592**。
+5. 想连续对话时，启用 **OpenAI realtime voice** 并点击麦克风。开口可以打断正在执行的动作，接着说「改成乘以 18」或「继续」。按一次 `Esc` 暂停，一秒内再按一次结束会话。已执行的操作不会撤销。
+
+使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README.md)。
+
+<a id="rua-setup"></a>
+
+## AnyDive RUA 演示准备
+
+在仿真主机上检出这个分支。下面的命令会跳过 Git LFS 中的 Mac 安装包和演示视频。下文各终端均从仓库根目录开始。
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone --single-branch --branch main https://github.com/jd-opensource/AnyDive.git AnyDive
+cd AnyDive
+```
+
+- **模型**　使用云端示例时，在启动服务的终端设置 `OPENAI_API_KEY`，或把 `ANYDIVE_KEY_FILE` 指向服务器上已有的密钥文件。两套演示分别读取自己的模型配置，不会读取 Mac 客户端保存的密钥。请先核对配置里的模型 ID 是否对你的账号开放。
+- **浏览器**　使用 Chrome 或 Edge。下文分别指定 `8772`、`8773`、`8774`，方便同时打开三个页面。远程运行时，在本机用 VS Code 转发所需端口，或把下方的 `user@host` 换成仿真主机的 SSH 登录地址。保持隧道开启。
+
+```bash
+ssh -N -L 8772:127.0.0.1:8772 -L 8773:127.0.0.1:8773 -L 8774:127.0.0.1:8774 user@host
+```
+
+<a id="rua-manipulation"></a>
+
+## AnyDive RUA ① · 在工作台上抓取和摆放物体
+
+LIBERO 与 RoboDojo 共用 `benchmarks live` 控制台。先在运行控制台的 Linux 主机准备 Python 3.11 环境，再选一个仿真后端。只想先试单臂时，完成 LIBERO 小节即可。
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
+.venv/bin/python -m benchmarks list
+```
+
+示例使用[视觉模型配置](benchmarks/registry/gpt-6.1-terra.yaml)。可替换为[其他模型配置](benchmarks/registry/)，或把 `--model-config` 及其路径换成 `--base-url` 和 `--model`。可通过 `--voice-model` 和 `--transcription-model` 分别指定语音和转写模型。若服务只支持视觉决策，可加 `--no-realtime-voice` 使用浏览器语音识别。
+
+### LIBERO 单臂 · 8772
+
+仿真可用 CPU 和 Mesa 运行，无需本地 GPU。首次部署在 Linux 上用 Bash 4.4 或更新版本执行[安装脚本](benchmarks/deploy/libero/install_libero.sh)，它会在 `.rua_work/` 准备独立的仿真环境并做启动检查。
+
+```bash
+bash benchmarks/deploy/libero/install_libero.sh
+```
+
+```bash
+.venv/bin/python -m benchmarks live \
+  --benchmark libero --split smoke --episode-index 0 \
+  --model-config benchmarks/registry/gpt-6.1-terra.yaml \
+  --reasoning-effort low --port 8772
+```
+
+打开 [LIBERO 控制台](http://localhost:8772)。看到工作台和腕部画面后，点击 **Use scene goal** 把当前场景目标填入输入框，再点 **Send**。机械臂开始移动后，试着改口「先停在目标物体正上方，别夹起来」，观察腕部画面。
+
+### RoboDojo 双臂 · 8773
+
+RoboDojo 需要 NVIDIA GPU 和 Isaac Sim 5.1。已有可信的 HTTP 桥接服务时，直接从终端 B 开始，把桥接地址改成控制台可访问的地址。
+
+<details>
+<summary>首次部署双臂仿真服务</summary>
+
+在联网的 Linux 主机上运行[资源准备脚本](benchmarks/deploy/robodojo/install_robodojo_host.sh)。包含场景资源的下载量较大，请预留足够空间。
+
+```bash
+bash benchmarks/deploy/robodojo/install_robodojo_host.sh --with-assets
+```
+
+将仓库和 `.rua_work/` 挂载到可访问 GPU 的 Isaac Sim 5.1 容器，在容器内的仓库根目录运行[初始化脚本](benchmarks/deploy/robodojo/setup_robodojo_sim_pod.sh)。若资源挂载在别处，在准备与启动时将 `WORK_DIR` 指向对应路径。
+
+```bash
+bash benchmarks/deploy/robodojo/setup_robodojo_sim_pod.sh
+```
+
+</details>
+
+**终端 A**　在已初始化的仿真环境启动[桥接服务](benchmarks/deploy/robodojo/robodojo_http_bridge.py)。示例让桥接服务和控制台共享同一个回环网络。跨容器运行时请使用可信的私有连接，不要公开桥接端口。
+
+```bash
+python3 benchmarks/deploy/robodojo/robodojo_http_bridge.py --host 127.0.0.1 --port 18766 --gpu 0
+```
+
+**终端 B**　在控制台环境检查桥接服务。看到 `OK` 后启动双臂演示。
+
+```bash
+curl -fsS http://127.0.0.1:18766/health
+.venv/bin/python -m benchmarks live \
+  --benchmark robodojo --backend http --robodojo-bridge-url http://127.0.0.1:18766 \
+  --split smoke --episode-index 1 \
+  --model-config benchmarks/registry/gpt-6.1-terra.yaml \
+  --reasoning-effort low --port 8773
+```
+
+打开 [RoboDojo 控制台](http://localhost:8773)。示例从第二个场景 `align_blocks` 开始，试着输入「让两只机械臂把桌上的积木对齐」。切到左右腕部视角检查夹爪位置。也可以从场景菜单选择 `general_pickup` 练习抓取。
+
+**两个工作台的操作相同。** 点击 **Start voice** 可用语音追加指令，转写完成后新目标生效。**Stop motion** 停止动作并关闭语音，**Clear context** 清空上下文，**Reset scene** 重置仿真场景。[更多控制台、录制和批量评测说明](benchmarks/README.md)
+
+<a id="rua-computer"></a>
+
+## AnyDive RUA ② · 让机械臂用键鼠操作电脑
+
+[观看 ROSWorld 演示](https://drive.google.com/file/d/1ss8_llo8nzX8eKXD6pDH1stv-4O5nuXp/view) · [环境安装](benchmarks/sim/rosworld/README.md#安装环境) · [机械臂与相机配置](benchmarks/sim/rosworld/rosworld.yaml)
+
+ROSWorld 把 Ubuntu 虚拟机的桌面显示在仿真显示器上。你和模型看到同一张四宫格画面，模型根据画面移动机械臂，机械臂碰到模拟鼠标或按下键帽后，虚拟机才收到输入。操作对象是虚拟机里的桌面，你的 Mac 只负责显示控制台。
+
+### 启动 ROSWorld · 8774
+
+首次运行请先按[安装指南](benchmarks/sim/rosworld/README.md#安装环境)准备 Ubuntu x86-64 主机、支持 RTX 和 Vulkan 的 NVIDIA GPU、Isaac Sim 5.1、QEMU 和 Ubuntu 虚拟机镜像。ROSWorld 资源需单独获取，按指南设置 `ROSWORLD_REPO_URL`。该演示使用自己的 `.runtime/venv` 和配置文件。
+
+在 [rosworld.yaml](benchmarks/sim/rosworld/rosworld.yaml) 中检查 `provider` 以及 `openai.decision_model`、`voice_model`、`transcription_model`。使用本地服务时可按[模型配置说明](benchmarks/sim/rosworld/README.md#模型与已有环境)切换到 `provider: local`。确认接受 NVIDIA 许可后，依次执行环境检查和启动命令。
+
+```bash
+cd benchmarks/sim/rosworld
+export OMNI_KIT_ACCEPT_EULA=YES
+./run.sh --check --config rosworld.yaml
+./run.sh --demo --config rosworld.yaml --port 8774
+```
+
+打开 [ROSWorld 控制台](http://localhost:8774)，等四宫格画面出现。首次启动可能需要下载扩展并编译着色器。
+
+### 试一次中途改口
+
+1. 选择 **Send** 发送「打开文本编辑器」，或点 **Start voice** 说出指令。观察机械臂移动鼠标以及 Ubuntu 桌面上的光标。
+2. 等编辑器获得焦点后，发送「输入三个大写字母 LOL」。
+3. 看到 `LO` 时，追加「改成 LOVE，保留前两个字母，只补 VE」。观察机械臂是否调整后续按键，最后检查编辑器中的文字。
+4. **Stop motion** 可以中止任务。若键盘或鼠标被推偏，点 **Reset devices** 让机械臂与键鼠归位，光标回到中央，已打开的桌面窗口会保留。
+
+默认机械臂是 Franka 单臂探针 `franka_probe`。要复现视频中的 ARX-X5 双臂操作，先[安装 X5 资源](benchmarks/sim/rosworld/README.md#安装-x5-资源)，再将检查和启动命令中的配置文件换成 [dual.yaml](benchmarks/sim/rosworld/dual.yaml)。另可选择 [双 Franka 灵巧手](benchmarks/sim/rosworld/README.md#选择机械臂)。
+
+## 接口与排查
+
+两个控制台都提供 HTTP 和 WebSocket 接口。以下命令在控制台所在主机执行，修改端口即可切换演示。写入请求的 `Origin` 要与服务地址一致。
+
+```bash
+base=http://127.0.0.1:8774
+curl -fsS "$base/state"
+curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
+  -d '{"text":"打开文本编辑器"}' "$base/instruction"
+```
+
+| 用途 | LIBERO / RoboDojo | ROSWorld |
+| --- | --- | --- |
+| 检查状态、读取当前画面 | `GET /state`、`GET /eye` | 同左 |
+| 连续画面、语音输入 | WebSocket `/frames`、`/voice` | 同左 |
+| 中止动作 | `POST /stop` | `POST /instruction`，正文为 `{"text":""}` |
+| 清空上下文 | `POST /clear` | 同左 |
+| 重置 | `POST /reset` 重置场景，可传 `{"episode_index":0}` | `POST /reset` 让键鼠和机械臂归位 |
+
+- **有页面但没有画面**　查看 `/state` 的 `status` 和 `frame_seq`。帧号持续增加表示有新画面。RoboDojo 先查桥接服务的 `/health`，ROSWorld 先查 `./run.sh --check` 的输出。
+- **自己接入画面流**　连接 `/frames` 后，每收到一帧二进制 JPEG 就回发文本 `next`，服务才会发送下一帧。WebSocket 同样需要匹配的 `Origin`。
+- **文字可用、语音不可用**　先检查浏览器麦克风权限和模型配置。`/voice` 需要服务端实时语音支持，使用浏览器语音识别时由浏览器完成转写。云端演示会将指令和仿真画面发送给配置的模型服务，开启云端语音还会发送音频。
+
+## 不启动仿真器也能做的检查
+
+在仓库根目录使用上面创建的 `.venv`。第一条命令用模拟环境验证工作台的控制台和协议，第二条通过本机模拟模型验证 ROSWorld 的画面、动作下发和中途停止。两者都不需要真实 API 密钥，完整演示仍需对应的仿真资源。
+
+```bash
+.venv/bin/python -B -m unittest discover -s benchmarks/tests -q
+.venv/bin/python -B benchmarks/sim/rosworld/check_stream.py
+```
+
+## 即将推出
+
+**AnyDive-Mobile** · **AnyDive-Windows** · **AnyDive-Linux**
+
+我们也在准备一款全双工模型，让机器人像演示中那样，一边操作，一边听你调整指令。
+
+## 致谢
+
+感谢 [OpenSky](https://github.com/saadkamal/opensky) 和 [Freefall](https://github.com/walidboulanouar/freefall) 的作者与贡献者开源并分享他们的工作。
+
+## 开发与许可
+
+[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE.md) · [仿真资源声明](benchmarks/NOTICE)

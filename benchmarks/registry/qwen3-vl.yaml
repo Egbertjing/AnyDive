@@ -1,0 +1,19 @@
+name: qwen3-vl
+transport: openai_chat
+base_url: http://127.0.0.1:8000/v1
+model: Qwen3-VL-27B
+profile: qwen3_vl
+default_context_policy: full_history
+capabilities:
+  vision: true
+  max_context: 260096
+  max_images: 1016
+  thinking: [on, off]
+sampling:
+  temperature: 1.0
+  top_p: 0.95
+  max_tokens: 32768
+cluster:
+  model_path: .rua_work/models/Qwen3-VL-27B
+  draft_model_path: .rua_work/models/Qwen3-27B
+  speculative_tokens: 3

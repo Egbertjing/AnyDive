@@ -1,0 +1,14 @@
+{
+  "env_class": "benchmarks.sim.libero.sim_env.LiberoSimEnv",
+  "data_source": "suite",
+  "env": {
+    "suite": [
+      "libero_spatial",
+      "libero_object",
+      "libero_goal",
+      "libero_10"
+    ],
+    "task_id": [0],
+    "trial_id": [0]
+  }
+}

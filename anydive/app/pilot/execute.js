@@ -1,0 +1,223 @@
+const { setTimeout: delay } = require("node:timers/promises");
+const { movedDuringAction } = require("../input-guard");
+const marks = ["box", "label", "highlight", "arrow", "line", "circle", "clear"];
+function duration(distance, speed) {
+  const time = { fast: 80, balanced: 160, deliberate: 300 }[speed] ?? 160;
+  return Math.round(
+    Math.min(
+      450,
+      (time * Math.log2(1 + distance / 32)) / Math.log2(1 + 600 / 32),
+    ),
+  );
+}
+const inside = (point, b) =>
+  point.x >= b.x &&
+  point.y >= b.y &&
+  point.x < b.x + b.width &&
+  point.y < b.y + b.height;
+function location(s, p, b) {
+  const axis = (key, size) =>
+    s.relative
+      ? p[key] + Math.round((s[key] * b[size]) / 1000)
+      : b[key] + Math.min(b[size] - 1, Math.round((s[key] * b[size]) / 1000));
+  const to = { x: axis("x", "width"), y: axis("y", "height") };
+  if (!inside(to, b)) throw Error("Pointer outside selected display.");
+  return to;
+}
+async function execute(steps, ctx, signal, receipt) {
+  const { driver, bounds, point, mark, approve } = ctx;
+  let last = point(),
+    down = false;
+  const held = new Set();
+  function check() {
+    signal.throwIfAborted();
+    if (ctx.taken() || movedDuringAction(ctx.mode, last, point()))
+      throw Error("Paused · You took control");
+  }
+  function release() {
+    if (down) {
+      down = false;
+      driver.mouseButton(point(), false);
+    }
+    for (const k of held) {
+      driver.modifier(k, false);
+      held.delete(k);
+    }
+  }
+  async function waitForSpeech() {
+    while (ctx.hesitating?.()) {
+      await delay(8, null, { signal });
+      check();
+    }
+  }
+  async function wait(ms) {
+    while (ms > 0) {
+      const n = Math.min(ms, 40);
+      await delay(n, null, { signal });
+      check();
+      ms -= n;
+    }
+  }
+  async function move(s, smooth) {
+    const from = last,
+      to = location(s, last, bounds);
+    const ms = smooth
+      ? duration(Math.hypot(to.x - from.x, to.y - from.y), s.speed || ctx.speed)
+      : 0;
+    const frames = Math.max(1, Math.ceil(ms / 10));
+    for (let i = 1; i <= frames; i++) {
+      if (ctx.hesitating?.()) await waitForSpeech();
+      check();
+      const u = i / frames,
+        t = u * u * (3 - 2 * u);
+      last = {
+        x: Math.round(from.x + (to.x - from.x) * t),
+        y: Math.round(from.y + (to.y - from.y) * t),
+      };
+      driver.move(last, down);
+      await delay(ms ? ms / frames : 8, null, { signal });
+    }
+    check();
+  }
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    for (const s of steps) {
+      if (ctx.hesitating?.()) await waitForSpeech();
+      check();
+      const started = performance.now();
+      if (s.deletion) {
+        const prior = last;
+        if (!(await approve(s.deletion))) throw Error("Deletion cancelled");
+        signal.throwIfAborted();
+        if (ctx.hesitating?.()) await waitForSpeech();
+        last = point();
+        check();
+        if (
+          (["click", "double", "right"].includes(s.action) &&
+            s.x === undefined) ||
+          s.action === "drag"
+        ) {
+          if (!inside(prior, bounds))
+            throw Error("Move to the selected display first.");
+          driver.move(prior, false);
+          last = prior;
+          await delay(12, null, { signal });
+          check();
+        }
+      }
+      if (marks.includes(s.action))
+        mark({ ...s, endpoints: s.action === "line" });
+      else
+        switch (s.action) {
+          case "move":
+            await move(s, true);
+            break;
+          case "drag": {
+            const own = !down;
+            if (own) {
+              if (!inside(last, bounds))
+                throw Error("Move to the selected display first.");
+              down = true;
+              driver.mouseButton(last, true);
+            }
+            await move(s, true);
+            check();
+            if (own) {
+              driver.mouseButton(last, false);
+              down = false;
+            }
+            break;
+          }
+          case "click":
+          case "right":
+          case "double":
+            if (s.x !== undefined) await move(s, false);
+            if (!inside(last, bounds))
+              throw Error("Move to the selected display first.");
+            check();
+            if (ctx.hesitating?.()) await waitForSpeech();
+            driver.click(
+              last,
+              s.action === "right" ? "right" : "left",
+              s.action === "double" ? 2 : 1,
+            );
+            break;
+          case "down":
+          case "up":
+            if (!inside(last, bounds))
+              throw Error("Move to the selected display first.");
+            down = s.action === "down";
+            driver.mouseButton(last, down);
+            break;
+          case "keydown":
+            held.add(s.text);
+            driver.modifier(s.text, true);
+            break;
+          case "keyup":
+            driver.modifier(s.text, false);
+            held.delete(s.text);
+            break;
+          case "release":
+            release();
+            break;
+          case "scroll":
+            if (!inside(last, bounds))
+              throw Error("Move to the selected display first.");
+            driver.scroll(s.dy, s.dx);
+            break;
+          case "press":
+          case "hotkey":
+            driver.press(s.text);
+            break;
+          case "paste":
+          case "type": {
+            const chars = Array.from(s.text);
+            for (let i = 0; i < chars.length; i += 60) {
+              check();
+              if (ctx.hesitating?.()) await waitForSpeech();
+              driver.type(chars.slice(i, i + 60).join(""));
+              receipt.partialCharacters = Math.min(i + 60, chars.length);
+              await delay(36, null, { signal });
+            }
+            break;
+          }
+          case "sleep":
+          case "observe":
+            await wait(s.ms);
+            break;
+          case "wait": {
+            const ms = s.ms - performance.now();
+            if (ms > 5000) throw Error("Wait too long.");
+            await wait(ms);
+            break;
+          }
+          case "inspect":
+          case "display":
+            break;
+          default:
+            throw Error("Invalid desktop action");
+        }
+      delete receipt.partialCharacters;
+      (receipt.durations ??= []).push(Math.round(performance.now() - started));
+      receipt.completed++;
+      receipt.at = Math.round(performance.now());
+      if (
+        [
+          "click",
+          "double",
+          "right",
+          "press",
+          "hotkey",
+          "up",
+          "drag",
+          "scroll",
+        ].includes(s.action)
+      )
+        await wait(40);
+    }
+  } finally {
+    signal.removeEventListener("abort", release);
+    release();
+  }
+}
+module.exports = { execute, duration, location };

@@ -1,0 +1,14 @@
+name: openai-compatible
+transport: openai_chat
+base_url: http://127.0.0.1:8000/v1
+api_key_env: OPENAI_API_KEY
+model: gpt-4o
+profile: openai_chat
+default_context_policy: full_history
+capabilities:
+  vision: true
+  max_context: 256000
+  max_images: 256
+sampling:
+  temperature: 0.0
+  max_tokens: 8192

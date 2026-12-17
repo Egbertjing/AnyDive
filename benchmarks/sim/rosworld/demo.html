@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-message="ROSWorld · Live robot control">ROSWorld · Live robot control</title>
+<style>
+* {box-sizing:border-box}
+body {margin:auto;max-width:1520px;padding:1.5rem;background:#10151c;color:#eaf0f7;font:16px/1.5 system-ui,sans-serif}
+header,form,.heading {display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+header,.heading {justify-content:space-between}
+h1,h2,p {margin:0} h1 {font-size:1.45rem} h2 {font-size:1rem}
+header {margin-bottom:1rem}
+main {display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,32%);gap:1rem}
+img {width:100%;aspect-ratio:3/2;object-fit:contain;background:#080c11;border-radius:12px;align-self:center}
+aside {display:flex;flex-direction:column;min-height:320px;background:#19222e;border-radius:12px;overflow:hidden}
+.heading {padding:.9rem 1rem;border-bottom:1px solid #314051}
+#messages {overflow:auto;flex:1 1 0;padding:1rem;scrollbar-color:#53677c transparent}
+article {margin-bottom:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
+article:last-child {margin-bottom:0}
+article small {display:block;color:#a6bbd0;margin-bottom:.25rem}
+article.user small {color:#8dbdff} article.receipt small {color:#63dcc4}
+article.error {color:#ffaaa5} article.error small {color:#ffaaa5}
+#state {color:#70e1c9;font-size:.9rem;max-width:100%;overflow-wrap:anywhere}
+#speech,.hint,#empty,.heading small {color:#a6bbd0;font-size:.86rem}
+.hint {padding:.8rem 1rem;border-top:1px solid #314051}
+form {margin:1rem 0 .6rem}
+input,button,select {font:inherit;padding:.65rem .8rem;border-radius:7px;border:1px solid #39516a;background:#202c3b;color:inherit}
+input {flex:1 1 19rem;min-width:0;background:#151e29}
+button {cursor:pointer} button:hover {filter:brightness(1.2)} button:disabled {opacity:.5}
+button[type=submit] {background:#89c5ff;border-color:transparent;color:#0e1d31}
+#clear {font-size:.85rem;padding:.35rem .65rem}
+#stop {color:#ffb3af;border-color:#a85858;background:#382326}
+@media(max-width:820px) {body {padding:.8rem} main {grid-template-columns:1fr} aside {min-height:230px} input {flex-basis:100%}}
+</style>
+<header>
+  <h1 data-message="ROSWorld · Live robot control">ROSWorld · Live robot control</h1>
+  <p id="state" role="status" data-message="Waiting for simulation…">Waiting for simulation…</p>
+  <select id="locale" aria-label="Interface language">
+    <option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">中文</option>
+  </select>
+</header>
+<main>
+  <img id="eye" alt="Four synchronized views">
+  <aside>
+    <div class="heading">
+      <h2 data-message="Session history">Session history</h2>
+      <small data-message="China time · Last 150 events">China time · Last 150 events</small>
+      <button id="clear" type="button" title="Stop the task and voice input, then clear history and model context" data-message="Clear context">Clear context</button>
+    </div>
+    <div id="messages" role="log" aria-live="polite"><p id="empty" data-message="Instructions, actions and results appear here.">Instructions, actions and results appear here.</p></div>
+    <p class="hint"><span id="views"></span> <span data-message="Type or speak a new instruction to change the task. Select Stop motion to interrupt.">Type or speak a new instruction to change the task. Select Stop motion to interrupt.</span></p>
+  </aside>
+</main>
+<form id="controls">
+  <input id="instruction" autocomplete="off" placeholder="Try “Close the current window”" aria-label="Robot instruction">
+  <button type="submit" data-message="Send">Send</button>
+  <button type="button" id="microphone" data-message="Start voice" disabled>Start voice</button>
+  <select id="language" aria-label="Speech recognition language" hidden><option value="en-US">English</option><option value="zh-CN">普通话</option></select>
+  <button type="button" id="reset" title="Pause and reset the robot, keyboard and mouse. Keep desktop windows open." data-message="Reset devices">Reset devices</button>
+  <button type="button" id="stop" data-message="Stop motion">Stop motion</button>
+</form>
+<p id="speech" role="status" data-message="Connecting to voice service…">Connecting to voice service…</p>
+<script type="module">
+import { display, locale, localize, t } from '/i18n.js';
+let eye = document.querySelector('#eye');
+const state = document.querySelector('#state');
+const instruction = document.querySelector('#instruction');
+const speech = document.querySelector('#speech');
+const microphone = document.querySelector('#microphone');
+const language = document.querySelector('#language');
+const messages = document.querySelector('#messages');
+const labels = {user:'You', model:'Model', receipt:'Result', error:'Error', system:'System'};
+const robots = {
+  dual_x5: ['Dual ARX-X5', 'Workspace, head, left wrist, right wrist'],
+  franka_probe: ['Franka probe', 'Workspace, top, probe, side'],
+  dual_franka_inspire: ['Dual Franka with Inspire hands', 'Workspace, top, right index finger, side']
+};
+const modelNotice = 'Voice transcripts and the camera grid go directly to {model}.';
+let robot;
+function renderViews() {
+  if (!robot) { eye.alt = t('Four synchronized views'); return; }
+  eye.alt = t(robot[1]);
+  document.querySelector('#views').textContent = `${t(robot[0])} · ${eye.alt}.`;
+}
+function renderLanguage() {
+  localize();
+  renderViews();
+  language.value = locale.value === 'en' ? 'en-US' : 'zh-CN';
+  if (speech.dataset.message === modelNotice) {
+    speech.textContent = t(speech.dataset.message).replace('{model}', speech.dataset.model);
+  }
+}
+locale.onchange = () => {
+  try { localStorage.setItem('rosworld.locale', locale.value); } catch {}
+  renderLanguage();
+};
+renderLanguage();
+let lastId = 0;
+let workerId, clearedAt = 0;
+let stopVoice = () => {};
+const resetButton = document.querySelector('#reset');
+let postingReset = false;
+resetButton.onclick = () => {
+  postingReset = resetButton.disabled = true;
+  stopVoice();
+  sending = sending.then(async () => {
+    try {
+      const response = await fetch('/reset', {method:'POST'});
+      if (!response.ok) throw new Error(await response.text());
+      display(speech, 'Reset requested. Desktop windows stay open.');
+    } catch (error) {
+      display(speech, `Reset failed: ${error.message}`);
+    } finally { postingReset = false; }
+  });
+};
+const clearButton = document.querySelector('#clear');
+function resetHistory(epoch) {
+  clearedAt = epoch;
+  messages.replaceChildren();
+  lastId = 0;
+  const empty = document.createElement('p');
+  empty.id = 'empty';
+  display(empty, 'Context cleared. Send a new instruction.');
+  messages.append(empty);
+  display(state, 'Ready');
+  display(speech, 'Session cleared. Restart voice input when ready.');
+}
+clearButton.onclick = () => {
+  clearButton.disabled = true;
+  stopVoice();
+  sending = sending.then(async () => {
+    try {
+      const response = await fetch('/clear', {method:'POST'});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      resetHistory((await response.json()).cleared_at);
+    } catch (error) {
+      display(speech, `Clear failed: ${error.message}`);
+    } finally { clearButton.disabled = false; }
+  });
+};
+function showHistory(events) {
+  const atBottom = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 40;
+  if (events.length && events[events.length - 1].id < lastId) {
+    messages.replaceChildren();
+    lastId = 0;
+  }
+  for (const event of events) {
+    if (event.id <= lastId) continue;
+    document.querySelector('#empty')?.remove();
+    const row = document.createElement('article');
+    row.className = event.kind;
+    const title = document.createElement('small');
+    const role = document.createElement('span');
+    display(role, labels[event.kind]);
+    title.append(role, ` · #${event.rev} · ${event.time}`);
+    const body = document.createElement('span');
+    display(body, event.text, event.kind === 'user');
+    row.append(title, body);
+    messages.append(row);
+    while (messages.childElementCount > 150) messages.firstElementChild.remove();
+    lastId = event.id;
+  }
+  if (atBottom) messages.scrollTop = messages.scrollHeight;
+}
+let imageUrl;
+function streamEye() {
+  const socket = new WebSocket(`ws://${location.host}/frames`);
+  socket.onmessage = async event => {
+    const next = URL.createObjectURL(event.data);
+    const ready = eye.cloneNode(false);
+    ready.src = next;
+    try {
+      await ready.decode();
+      if (socket.readyState !== WebSocket.OPEN) {
+        URL.revokeObjectURL(next);
+        return;
+      }
+      ready.alt = eye.alt;
+      eye.replaceWith(ready);
+      eye = ready;
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = next;
+    } catch (_) {
+      URL.revokeObjectURL(next);
+    }
+    if (socket.readyState === WebSocket.OPEN) socket.send('next');
+  };
+  socket.onclose = () => setTimeout(streamEye, 600);
+}
+streamEye();
+async function watch() {
+  try {
+    const status = await fetch('/state');
+    if (status.ok) {
+      const info = await status.json();
+      if (workerId && info.worker_id !== workerId) {
+        messages.replaceChildren();
+        lastId = clearedAt = 0;
+        display(speech, 'Controller restarted. Restart voice input when ready.');
+      }
+      workerId = info.worker_id;
+      if (info.cleared_at < clearedAt) return;
+      if (info.cleared_at > clearedAt) {
+        if (lastId) stopVoice();
+        resetHistory(info.cleared_at);
+      }
+      resetButton.disabled = postingReset || info.resetting;
+      display(resetButton, resetButton.disabled ? 'Resetting…' : 'Reset devices');
+      showHistory(info.history || []);
+      display(state, info.status);
+      if (robot !== robots[info.embodiment]) {
+        robot = robots[info.embodiment];
+        renderViews();
+      }
+    }
+  } catch (_) {
+    display(state, 'Controller disconnected');
+  } finally {
+    setTimeout(watch, 200);
+  }
+}
+let sending = Promise.resolve();
+function send(text) {
+  sending = sending.then(() => submitText(text));
+  return sending;
+}
+async function submitText(text) {
+  try {
+    const result = await fetch('/instruction', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})
+    });
+    if (!result.ok) throw new Error(await result.text());
+    if (text && instruction.value.trim() === text) instruction.value = "";
+  } catch (error) { display(speech, `Send failed: ${error.message}`); }
+}
+document.querySelector('#controls').onsubmit = event => {
+  event.preventDefault();
+  const text = instruction.value.trim();
+  if (text) send(text);
+};
+document.querySelector('#stop').onclick = () => {
+  stopVoice();
+  send('');
+};
+async function configureVoice() {
+  microphone.disabled = true;
+  const info = await (await fetch("/state")).json();
+  if (info.provider === 'openai') {
+    speech.dataset.model = info.decision_model;
+    speech.dataset.message = modelNotice;
+    renderLanguage();
+    const { setupVoice } = await import("/voice.js");
+    stopVoice = setupVoice(microphone, speech);
+    return;
+  }
+  microphone.disabled = false;
+  language.hidden = false;
+  display(speech, 'Local model · Browser speech recognition');
+  let recognition;
+  let listening = false;
+  stopVoice = () => {
+    listening = false;
+    if (recognition) recognition.abort();
+  };
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) microphone.disabled = true;
+  else {
+    recognition = new Recognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onstart = () => { listening = true; display(microphone, 'Stop voice'); };
+    recognition.onend = () => { listening = false; display(microphone, 'Start voice'); };
+    recognition.onerror = event => { display(speech, `Speech recognition: ${event.error}`); };
+    recognition.onspeechstart = () => {
+      display(speech, 'Listening…');
+    };
+    recognition.onresult = event => {
+      if (!listening) return;
+      const text = Array.from(event.results).slice(event.resultIndex)
+        .filter(result => result.isFinal).map(result => result[0].transcript).join('');
+      if (!text.trim()) return;
+      display(speech, text, true);
+      send(text);
+    };
+    microphone.onclick = () => {
+      if (listening) recognition.stop();
+      else {
+        recognition.lang = language.value;
+        try { recognition.start(); } catch (error) { display(speech, error.message); }
+      }
+    };
+  }
+}
+configureVoice().catch(() => { display(speech, 'Voice setup failed. Refresh the page to retry.'); });
+watch();
+</script>
+</html>

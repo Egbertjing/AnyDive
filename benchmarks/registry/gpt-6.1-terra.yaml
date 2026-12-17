@@ -1,0 +1,14 @@
+name: gpt-6.1-terra
+transport: openai_chat
+base_url: https://api.openai.com/v1
+api_key_env: OPENAI_API_KEY
+model: gpt-6.1-terra
+profile: gpt6_terra
+default_context_policy: windowed_images:5
+capabilities:
+  vision: true
+  max_context: 400000
+  max_images: 256
+  reasoning_effort: [none, low, medium, high]
+sampling:
+  max_completion_tokens: 8192

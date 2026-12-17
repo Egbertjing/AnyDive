@@ -1,0 +1,11 @@
+AnyDive Benchmark Integration — Third-Party Simulation Suites
+=====================================================================
+
+This `benchmarks/` package integrates the open-source LIBERO and RoboDojo
+Robot-Use Agent (RUA) simulation benchmarks:
+
+- LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Manipulation
+  https://github.com/Lifelong-Robot-Learning/LIBERO (MIT License)
+
+- RoboDojo: Generalizable Dual-Arm Robotic Manipulation Benchmark
+  https://github.com/RoboDojo-Benchmark/RoboDojo (Apache License, Version 2.0)

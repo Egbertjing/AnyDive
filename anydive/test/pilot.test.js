@@ -1,0 +1,627 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const { parse } = require("../app/pilot/dsl");
+const { execute, location, duration } = require("../app/pilot/execute");
+const { Pilot, summary } = require("../app/pilot/session");
+const { Capture } = require("../app/pilot/capture");
+const { OpenAIResponses } = require("../app/vercel");
+const bounds = { x: 0, y: 0, width: 1000, height: 1000 };
+function env() {
+  let pointer = { x: 20, y: 20 };
+  const events = [];
+  const driver = {
+    move: (p, d) => {
+      pointer = p;
+      events.push(["move", p.x, p.y, d]);
+    },
+    click: (p, b, n) => events.push(["click", p.x, p.y, b, n]),
+    type: (t) => events.push(["type", t]),
+    press: (k) => events.push(["key", k]),
+    modifier: (k, d) => events.push([k, d]),
+    mouseButton: (p, d) => events.push(["down", d]),
+    scroll: (dy, dx) => events.push(["scroll", dy, dx]),
+  };
+  return {
+    point: () => pointer,
+    driver,
+    events,
+    bounds,
+    mode: "standard",
+    speed: "fast",
+    taken: () => false,
+    approve: async (d) => {
+      events.push(["approve", d]);
+      return true;
+    },
+    mark: (s) => events.push([s.action]),
+  };
+}
+async function run(
+  text,
+  ctx,
+  control = new AbortController(),
+  receipt = { completed: 0 },
+) {
+  await execute(parse(text), ctx, control.signal, receipt);
+  return receipt;
+}
+test("quoted input is inert, complete batches are validated before dispatch", async () => {
+  const ctx = env();
+  await run(
+    'type "hello\\nclick 2,1"\nhotkey cmd+space\npress enter\nscroll -25,10',
+    ctx,
+  );
+  assert.deepEqual(ctx.events, [
+    ["type", "hello\nclick 2,1"],
+    ["key", "meta+space"],
+    ["key", "enter"],
+    ["scroll", -25, 10],
+  ]);
+  for (const row of [
+    "open Mail",
+    "type hi",
+    "down",
+    "inspect 990,0,11,10",
+    "keydown cmd",
+    "up",
+    "sleep 6000",
+    "click 1001,1",
+    "press cmd+",
+    "move 100,50 instantly",
+    'paste "sudo ls"',
+    'type "su"\ntype "do ls"',
+    'delete "x"',
+    "inspect\nclick",
+    'done "bad"',
+  ]) {
+    const ctx = env();
+    await assert.rejects(run("click 5,5\n" + row, ctx));
+    assert.equal(ctx.events.length, 0);
+  }
+});
+test("manual approval only for marked deletion and deletion keys", async () => {
+  const ctx = env();
+  await run(
+    'type "ok"\npress enter\ndelete "file A"\nclick 10,30\nhotkey cmd+backspace',
+    ctx,
+  );
+  assert.deepEqual(
+    ctx.events.filter((e) => e[0] === "approve"),
+    [
+      ["approve", "file A"],
+      ["approve", "cmd+backspace"],
+    ],
+  );
+  ctx.events.length = 0;
+  ctx.approve = async () => false;
+  await assert.rejects(
+    run('delete "file B"\nclick 12,34\npress enter', ctx),
+    /cancelled/,
+  );
+  assert.deepEqual(ctx.events, []);
+});
+test("smooth drag supports negative display origins and releases on cancellation", async () => {
+  const ctx = env();
+  assert.deepEqual(
+    location({ x: 500, y: 500 }, null, { ...bounds, x: -1000 }),
+    { x: -500, y: 500 },
+  );
+  assert.equal(duration(600, "fast"), 80);
+  await run("move +10,+15 fast\ndrag 55,55 fast", ctx);
+  assert.deepEqual(ctx.point(), { x: 55, y: 55 });
+  assert(ctx.events.some((e) => e[0] === "move" && e[3]));
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 12);
+  await assert.rejects(
+    run(
+      "keydown shift\ndown\nmove 900,800 deliberate\nup\nkeyup shift",
+      ctx,
+      ac,
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(ctx.events.slice(-2), [
+    ["down", false],
+    ["shift", false],
+  ]);
+});
+test("physical takeover cancels pending actions with partial receipts", async () => {
+  const ctx = env(),
+    receipt = { completed: 0 };
+  ctx.taken = () => ctx.events.length > 0;
+  await assert.rejects(
+    run("click\npress enter", ctx, undefined, receipt),
+    /took control/,
+  );
+  assert.equal(receipt.completed, 1);
+  assert.equal(ctx.events.length, 1);
+});
+test("fresh stream buffers and high-res crop use the same display fence", async () => {
+  let t = 10;
+  const reads = [];
+  const cap = new Capture({
+    screen: {
+      getPrimaryDisplay: () => ({ id: 1, bounds }),
+      getAllDisplays: () => [{ id: 2, bounds: { ...bounds, x: -1000 } }],
+      getCursorScreenPoint: () => ({ x: -900, y: 10 }),
+    },
+    api: {
+      start() {},
+      stop() {},
+      time: () => t,
+      read: {
+        async: (id, f, ...args) => {
+          reads.push([id, f, ...args.slice(0, 4)]);
+          const data = args[4];
+          data.writeDoubleLE(++t);
+          data.writeDoubleLE(t, 8);
+          data[16] = 9;
+          args.at(-1)(null, 1);
+        },
+      },
+    },
+  });
+  cap.select(2);
+  t = 25;
+  cap.fence();
+  const f = await cap.frame(
+    { x: 100, y: 50, w: 300, h: 500 },
+    new AbortController().signal,
+  );
+  assert.deepEqual(f.meta.cursor, [100, 10]);
+  assert.equal(f.images.length, 2);
+  assert.deepEqual(reads, [
+    [2, 25, 0, 0, 0, 0],
+    [2, 25, 100, 50, 300, 500],
+  ]);
+  assert.throws(() => cap.select(3), /not available/);
+});
+const batch = (id, input) => ({
+  status: "completed",
+  id: "r" + id,
+  output: [
+    {
+      type: "custom_tool_call",
+      name: "desktop",
+      call_id: "id" + id,
+      status: "completed",
+      input,
+    },
+  ],
+});
+function setup(outputs) {
+  const requests = [],
+    messages = [],
+    errors = [],
+    ctx = env();
+  let frames = 0;
+  const wire = {
+    close() {},
+    async send(base, items, snapshot) {
+      requests.push([items, snapshot()]);
+      return outputs.shift();
+    },
+  };
+  const capture = {
+    select() {},
+    stop() {},
+    fence() {},
+    async frame() {
+      frames++;
+      return { meta: {}, images: ["data:image/jpeg;base64,a"] };
+    },
+  };
+  const pilot = new Pilot(
+    {
+      model: "gpt-6.1-sol",
+      preferences: "",
+      arm() {},
+      status() {},
+      translate: (t) => t,
+      done: (t) => messages.push(t),
+      fail: (t) => errors.push(t),
+    },
+    {
+      wire,
+      capture,
+      prepare() {},
+      disarm() {},
+      controls: () => ctx,
+      preview: () => false,
+    },
+  );
+  return { pilot, requests, messages, errors, ctx, frames: () => frames };
+}
+test("long tasks keep a bounded text history and identical screens pass through", async () => {
+  const f = setup([
+    ...Array.from({ length: 23 }, (_, i) => batch(i, "inspect")),
+    batch(25, 'done "ok"'),
+  ]);
+  await f.pilot.ask("observe");
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.messages, ["ok"]);
+  assert.equal(f.frames(), 24);
+  assert.equal(f.requests[1][0][0].type, "custom_tool_call_output");
+  assert.equal(f.pilot.log.length, 12);
+  assert(!JSON.stringify(summary()).includes("base64"));
+});
+test("malformed, duplicate and interrupted tool calls cannot run twice", async () => {
+  const f = setup([
+    batch(1, "click\nunknown"),
+    batch(2, 'type "test"'),
+    batch(2, 'type "test"'),
+  ]);
+  await f.pilot.ask("task");
+  assert.deepEqual(f.ctx.events, [["type", "test"]]);
+  assert.match(f.errors[0], /Duplicate/);
+  const preview = setup([batch(1, "click\npress enter")]);
+  preview.pilot.env.preview = () => true;
+  await preview.pilot.ask("task");
+  assert.equal(preview.ctx.events.length, 0);
+});
+test("user update supersedes an old decision, preserves goal and ignores late input", async () => {
+  const f = setup([batch(2, 'done "updated"')]);
+  const deferred = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  const send = f.pilot.wire.send;
+  f.pilot.wire.send = () => {
+    started.resolve();
+    return deferred.promise;
+  };
+  const first = f.pilot.ask("original");
+  await started.promise;
+  f.pilot.pause();
+  f.pilot.wire.send = send;
+  await f.pilot.ask("change");
+  deferred.resolve(batch(1, "press enter"));
+  await first;
+  assert.match(f.requests[0][1][0].content, /original.*change/);
+  assert.deepEqual(f.ctx.events, []);
+  assert.deepEqual(f.messages, ["updated"]);
+});
+test("visual requests fail locally if the client has no key", () => {
+  for (const key of [undefined, "", "   "]) {
+    assert.throws(
+      () => new OpenAIResponses(key, { pilotEnv: {} }),
+      /No OpenAI API key loaded/,
+    );
+  }
+});
+test("observations after input settle once, preserving explicit sleeps and monitoring", () => {
+  assert.deepEqual(
+    parse("press enter\nsleep 1000\nobserve 1000")
+      .slice(1)
+      .map((s) => s.ms),
+    [1000, 0],
+  );
+  assert.equal(parse("observe 1800")[0].ms, 1800);
+  assert.equal(parse("observe")[0].ms, 1000);
+  assert.equal(parse("click 30,60\nobserve 1800").at(-1).ms, 250);
+  assert.equal(parse("press enter\nobserve 80").at(-1).ms, 80);
+  assert.equal(parse("press enter\nsleep 2200").at(-1).ms, 2200);
+  assert.equal(parse("wait 57000\nobserve").at(-1).ms, 0);
+  assert.equal(parse('label 30,40 "A"\nobserve 900').at(-1).ms, 900);
+});
+test("Responses WebSocket streams decisions and reconnect fallback rebuilds from receipts", async () => {
+  const sent = [];
+  let sockets = 0;
+  class Socket extends EventEmitter {
+    constructor(url, options) {
+      super();
+      assert.equal(options.headers.Authorization, "Bearer test");
+      assert.equal(url, "wss://api.openai.com/v1/responses");
+      sockets++;
+      this.readyState = 0;
+      queueMicrotask(() => {
+        this.readyState = 1;
+        this.emit("open");
+      });
+    }
+    terminate() {
+      this.readyState = 3;
+    }
+    send(data, done) {
+      sent.push(JSON.parse(data));
+      done();
+      if (sent.length === 3) return this.emit("close");
+      const response = batch(sent.length, "inspect");
+      for (const item of [
+        { type: "response.created", response },
+        { type: "response.custom_tool_call_input.delta", delta: "inspect" },
+        { type: "response.custom_tool_call_input.done" },
+        { type: "response.completed", response },
+      ])
+        this.emit("message", JSON.stringify(item));
+    }
+  }
+  const client = new OpenAIResponses("test", { pilotEnv: {} });
+  const wire = client.pilot.wire;
+  wire.Socket = Socket;
+  wire.request = async (url, opts) => {
+    assert.equal(opts.headers.Authorization, "Bearer test");
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    assert.deepEqual(JSON.parse(opts.body).input, ["snapshot"]);
+    return Response.json(batch(3, "inspect"));
+  };
+  wire.warm();
+  wire.warm();
+  assert.equal(sent.length, 0);
+  const times = {};
+  for (let i = 1; i <= 3; i++) {
+    const r = await wire.send(
+      {},
+      ["delta"],
+      () => ["snapshot"],
+      new AbortController().signal,
+      times,
+      () => {},
+    );
+    assert.equal(r.id, "r" + i);
+  }
+  assert.equal(sockets, 1);
+  assert.equal(sent[1].previous_response_id, "r1");
+  assert.deepEqual(sent[1].input, ["delta"]);
+  assert.equal(times.transport, "HTTPS");
+  assert(times.actionReady >= 0);
+});
+
+test("official credential preload is shared, URL bound, revocable and retryable", async () => {
+  const { visionKeys } = require("../app/providers");
+  const url = "https://api.openai.com/v1";
+  const config = {
+    provider: "custom",
+    customBaseUrl: url,
+    customSecret: "YWJj",
+  };
+  let calls = 0;
+  const pending = Promise.withResolvers();
+  const keys = visionKeys(
+    {
+      async decryptStringAsync() {
+        calls++;
+        if (calls === 1) return pending.promise;
+        if (calls === 2) throw Error("locked");
+        if (calls === 3) return { result: "https://example.org/v1\nwrong" };
+        return { result: url + "\ntest" };
+      },
+    },
+    {},
+  );
+  const preload = keys.read(config),
+    concurrent = keys.read(config);
+  assert.equal(calls, 1);
+  keys.clear();
+  pending.resolve({ result: url + "\nstale" });
+  await assert.rejects(preload);
+  await assert.rejects(concurrent);
+  await assert.rejects(keys.read(config), /keychain/);
+  assert.equal(await keys.read(config), "");
+  assert.equal(await keys.read({ ...config, customSecret: "ZGVm" }), "test");
+  assert.equal(await keys.read({ ...config, customSecret: "ZGVm" }), "test");
+  assert.equal(calls, 4);
+  await assert.rejects(
+    keys.read({ ...config, customBaseUrl: "https://example.org/v1" }),
+  );
+  keys.clear();
+});
+test("a pending handshake is closed on cancellation and no command is replayed", async () => {
+  const client = new OpenAIResponses("test", { pilotEnv: {} });
+  const wire = client.pilot.wire;
+  let closes = 0;
+  wire.Socket = class extends EventEmitter {
+    readyState = 0;
+    terminate() {
+      closes++;
+      this.readyState = 3;
+      this.emit("close");
+    }
+  };
+  wire.warm();
+  const pending = wire.connect(new AbortController().signal);
+  wire.close();
+  await assert.rejects(pending);
+  assert.equal(closes, 1);
+  assert.equal(wire.ws, null);
+  assert.equal(wire.opening, null);
+});
+
+test("stream runs complete independent lines before final, never repeats or splits a deletion", async () => {
+  const { pilot, ctx, messages } = setup([]);
+  let n = 0;
+  pilot.env.wire.send = async (_b, _i, _c, _s, _t, _u, stream) => {
+    if (n++) return batch(2, 'done "ok"');
+    const input = 'clear\ndelete "file"\nclick 10,10\ninspect';
+    stream.feed("id1", "cle");
+    await stream.queue;
+    assert.deepEqual(ctx.events, []);
+    stream.feed("id1", input);
+    await stream.queue;
+    assert.deepEqual(ctx.events, [["clear"]]);
+    return batch(1, input);
+  };
+  await pilot.ask("task");
+  assert.deepEqual(messages, ["ok"]);
+  assert.deepEqual(
+    ctx.events.map((x) => x[0]),
+    ["clear", "approve", "move", "click"],
+  );
+  assert.equal(pilot.log[0].completed, 3);
+});
+test("preview, changed prefix and interrupted streams cannot replay or continue", async () => {
+  for (const preview of [false, true]) {
+    const { pilot, ctx, messages } = setup([]);
+    pilot.env.preview = () => preview;
+    pilot.env.wire.send = async (...args) => {
+      const stream = args.at(-1);
+      stream.feed("id1", "clear\nclick");
+      await stream.queue;
+      return batch(1, "click 1,1");
+    };
+    await pilot.ask("task");
+    assert.deepEqual(ctx.events, preview ? [] : [["clear"]]);
+    assert.match(messages[0], preview ? /Preview/ : /Paused/);
+  }
+});
+test("partial text receipt on barge-in, local status, resume and cancel preserve only the current task", async () => {
+  const { pilot, ctx, messages } = setup([
+    batch(1, 'type "' + "a".repeat(150) + '"\npress enter'),
+    batch(2, 'done "ok"'),
+  ]);
+  ctx.driver.type = () => queueMicrotask(() => pilot.pause());
+  await pilot.ask("original");
+  assert.equal(pilot.log[0].partialCharacters, 60);
+  assert.deepEqual(ctx.events, []);
+  await pilot.ask("暂停。");
+  await pilot.ask("进度如何？");
+  assert.match(messages.at(-1), /Paused/);
+  assert.equal(pilot.goal, "original");
+  await pilot.ask("继续");
+  assert.equal(pilot.goal, "original");
+  assert.equal(messages.at(-1), "ok");
+  await pilot.ask("取消");
+  assert.equal(pilot.goal, "");
+  assert.deepEqual(pilot.log, []);
+});
+test("socket loss after streamed execution blocks HTTP replay", async () => {
+  const { Transport } = require("../app/pilot/transport");
+  const { pilot, ctx, messages } = setup([]);
+  let http = 0;
+  class Socket extends EventEmitter {
+    constructor() {
+      super();
+      this.readyState = 1;
+      queueMicrotask(() => this.emit("open"));
+    }
+    send() {
+      const emit = (e) => this.emit("message", JSON.stringify(e));
+      emit({ type: "response.created", response: { id: "r" } });
+      emit({
+        type: "response.output_item.added",
+        item: {
+          type: "custom_tool_call",
+          name: "desktop",
+          id: "tool",
+          call_id: "c",
+        },
+      });
+      emit({
+        type: "response.custom_tool_call_input.delta",
+        item_id: "tool",
+        delta: "cle",
+      });
+      emit({
+        type: "response.custom_tool_call_input.delta",
+        item_id: "tool",
+        delta: "ar\nclick",
+      });
+      setImmediate(() => this.emit("close"));
+    }
+    terminate() {}
+  }
+  pilot.wire = new Transport("test", {
+    Socket,
+    request() {
+      http++;
+    },
+  });
+  await pilot.ask("task");
+  assert.equal(http, 0);
+  assert.deepEqual(ctx.events, [["clear"]]);
+  assert.match(messages[0], /Paused/);
+  assert(pilot.log[0].interrupted);
+});
+
+test("read-only questions during interruption cannot run tool output or replace the goal", async () => {
+  const { pilot, ctx, messages } = setup([]);
+  pilot.pending = true;
+  pilot.goal = "task";
+  pilot.env.wire.send = async (
+    base,
+    items,
+    snapshot,
+    signal,
+    times,
+    status,
+    stream,
+  ) => {
+    assert.equal(base.tool_choice, "none");
+    assert.equal(stream, undefined);
+    return batch(1, "click");
+  };
+  await pilot.ask("你看到了什么？");
+  assert.deepEqual(ctx.events, []);
+  assert.match(messages[0], /still paused/);
+  assert.equal(pilot.goal, "task");
+  assert(pilot.pending);
+});
+test("microphone keeps local capture open; only an actual visual request sends onset and current frame", async () => {
+  const f = setup([batch(1, 'done "ok"'), batch(2, 'done "ok"')]);
+  let stopped = 0,
+    frames = 0;
+  const cap = f.pilot.env.capture;
+  cap.stop = () => stopped++;
+  cap.frame = async () => ({
+    meta: { frameTime: performance.now() },
+    images: ["image" + ++frames],
+  });
+  f.pilot.listen();
+  assert.equal(frames, 0);
+  f.pilot.speaking();
+  await Promise.resolve();
+  assert.equal(f.requests.length, 0);
+  f.pilot.env.voiceMetrics = {
+    start: performance.now(),
+    end: performance.now(),
+    endpointMs: 300,
+  };
+  await f.pilot.ask("read here");
+  const imgs = (i) =>
+    f.requests[i][1][1].content
+      .filter((p) => p.type === "input_image")
+      .map((p) => p.image_url);
+  assert.deepEqual(imgs(0), ["image1", "image2"]);
+  assert.equal(stopped, 0);
+  f.pilot.speaking();
+  f.pilot.pause();
+  await Promise.resolve();
+  await f.pilot.ask("what did I say?");
+  assert.deepEqual(imgs(1), ["image4"]);
+  assert.match(f.requests[1][1][0].content, /read here/);
+  assert(!JSON.stringify(summary()).includes("image1"));
+  f.pilot.close();
+  assert.equal(stopped, 1);
+});
+test("dialogue retains recent exchanges and bounded older excerpts only for this session", () => {
+  const { Memory, size } = require("../app/pilot/memory");
+  const m = new Memory();
+  for (let i = 0; i < 50; i++) m.add("request" + i, "answer" + i);
+  assert.equal(m.turns.length, 30);
+  assert.equal(m.turns[0].request, "request20");
+  assert(m.summary.length);
+  assert.equal(m.messages().at(-1).content, "answer49");
+  for (let i = 0; i < 20; i++) m.add("问题".repeat(2000), "answer".repeat(500));
+  assert(size(m.turns) + size(m.summary) <= 16000);
+  m.clear();
+  assert.equal(m.context(), undefined);
+  assert.deepEqual(m.messages(), []);
+});
+test("provisional speech holds an input, a transient releases it and barge-in cancels it", async () => {
+  const f = setup([]);
+  const controller = new AbortController();
+  const send = () =>
+    execute(parse("press enter"), f.pilot.controls(), controller.signal, {
+      completed: 0,
+    });
+  f.pilot.candidate(1);
+  const first = send();
+  assert.equal(f.ctx.events.length, 0);
+  f.pilot.candidate(0);
+  await first;
+  assert.equal(f.ctx.events.length, 1);
+  f.pilot.candidate(1);
+  const second = send();
+  controller.abort();
+  await assert.rejects(second);
+  assert.equal(f.ctx.events.length, 1);
+});

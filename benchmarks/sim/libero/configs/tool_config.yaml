@@ -1,0 +1,6 @@
+tools:
+  - class_name: benchmarks.sim.tool.EnvironmentTool
+    config:
+      type: native
+      env_class: benchmarks.sim.libero.sim_env.LiberoSimEnv
+      log_dir: ${oc.env:ANYDIVE_LOG_DIR}

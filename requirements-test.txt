@@ -1,0 +1,4 @@
+httpx>=0.27,<1
+-r mobile_anydive/requirements.txt
+numpy>=1.26
+PyYAML>=6

@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-message="AnyDive · Live RUA control">AnyDive · Live RUA control</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #101220;
+  --panel: #191c30;
+  --inset: #131629;
+  --line: #333950;
+  --text: #f7f3ed;
+  --muted: #adb4cd;
+  --mint: #93efd3;
+  --blue: #b5beff;
+  --amber: #ffd090;
+  --red: #ffaaa5;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 1700px;
+  padding: 1.15rem clamp(.8rem, 2.4vw, 2.4rem);
+  background:
+    radial-gradient(ellipse at 16% 0%, #2d2849, transparent 54%),
+    radial-gradient(ellipse at 94% 10%, #182f3b, transparent 45%),
+    var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, sans-serif;
+}
+h1, h2, p, figure, dl { margin: 0; }
+h1 { font-size: clamp(1.3rem, 2.5vw, 2rem); letter-spacing: -.03em; }
+h2 { font-size: .96rem; }
+header, .bar, .metrics, form, .tabs, .header-actions {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+}
+header, .bar { justify-content: space-between; }
+header { margin-bottom: .95rem; }
+.brand { display: flex; align-items: center; gap: .8rem; }
+.mark {
+  display: grid; place-items: center; width: 2.55rem; height: 2.55rem;
+  border-radius: 10px; background: var(--mint); color: var(--bg); font: bold .98rem var(--mono);
+}
+.eyebrow, .metric dt {
+  color: var(--muted); font: 600 .71rem/1.35 var(--mono);
+  letter-spacing: .075em; text-transform: uppercase;
+}
+.metrics { margin: 0; }
+.metric { padding: .36rem .68rem; border-left: 1px solid var(--line); }
+.metric dd {
+  margin: .18rem 0 0; color: var(--mint); font: .86rem var(--mono);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(300px, 1fr);
+  gap: .85rem;
+  align-items: start;
+}
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  overflow: hidden; min-width: 0; box-shadow: 0 14px 36px #08091038;
+}
+.bar { padding: .62rem .9rem; border-bottom: 1px solid var(--line); }
+#monitor { min-width: 0; display: grid; gap: .85rem; }
+.screen {
+  position: relative; overflow: hidden;
+  aspect-ratio: var(--view-ratio, 2 / 1);
+  background: var(--bg);
+}
+.screen img { display: block; width: 100%; height: auto; transform-origin: top left; }
+.screen[data-layout="2x1"][data-view="workspace"] img[src] { width: 200%; transform: translateX(0%); }
+.screen[data-layout="2x1"][data-view="closeup"] img[src] { width: 200%; transform: translateX(-50%); }
+.screen[data-layout="2x2"][data-view="workspace"] img[src] { width: 200%; transform: translate(0%, 0%); }
+.screen[data-layout="2x2"][data-view="focus"] img[src] { width: 200%; transform: translate(-50%, 0%); }
+.screen[data-layout="2x2"][data-view="left_wrist"] img[src] { width: 200%; transform: translate(0%, -50%); }
+.screen[data-layout="2x2"][data-view="right_wrist"] img[src] { width: 200%; transform: translate(-50%, -50%); }
+
+.camera-chip {
+  position: absolute; bottom: .68rem; left: .68rem; padding: .3rem .56rem;
+  border-radius: 6px; background: #101220ea; color: var(--text); font: .73rem var(--mono);
+  border: 1px solid var(--line);
+}
+.camera-chip[hidden], #camera-wait[hidden] { display: none; }
+#camera-wait {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--muted); background: var(--bg);
+}
+figcaption {
+  padding: .52rem .9rem; color: var(--muted); font: .77rem var(--mono);
+  display: flex; justify-content: space-between; gap: .6rem; flex-wrap: wrap;
+}
+aside { display: grid; gap: .85rem; }
+#task-panel { background: linear-gradient(155deg, #24253d, var(--panel) 62%); }
+.readout { padding: .7rem .9rem; min-width: 0; }
+.readout + .readout { border-top: 1px solid var(--line); }
+.readout p:last-child { margin-top: .26rem; overflow-wrap: anywhere; }
+#goal { font-weight: 600; white-space: pre-wrap; max-height: 5.8rem; overflow: auto; }
+#goal[data-active] { font-size: 1.08rem; line-height: 1.35; color: #fff; }
+#scene-goal { font-size: .82rem; color: var(--muted); }
+#action { font: .8rem/1.45 var(--mono); color: var(--blue); white-space: pre-wrap; }
+#axes {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .42rem; margin: .45rem 0 0;
+}
+#axes[hidden] { display: none; }
+#axes div {
+  background: var(--inset); border: 1px solid var(--line);
+  border-radius: 7px; padding: .35rem .45rem;
+}
+#axes dt { color: var(--muted); font: .65rem var(--mono); }
+#axes dd { margin: .16rem 0 0; color: var(--amber); font: .8rem var(--mono); }
+
+#state {
+  display: inline-flex; align-items: center; gap: .45rem;
+  color: var(--muted); font-size: .76rem;
+}
+#state::before {
+  content: ""; width: .5rem; height: .5rem; flex: none;
+  border-radius: 50%; background: currentColor;
+}
+#state[data-mode="ready"] { color: var(--mint); }
+#state[data-mode="working"] { color: var(--amber); }
+#state[data-mode="offline"] { color: var(--red); }
+
+form { padding: .7rem .9rem .35rem; }
+#speech { padding: 0 .9rem .68rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+input, button, select {
+  font: inherit; padding: .56rem .72rem; border-radius: 7px;
+  border: 1px solid #465071; background: #222743; color: inherit;
+}
+input { flex: 1 1 17rem; min-width: 0; background: var(--inset); }
+input::placeholder { color: var(--muted); }
+#episode-select { max-width: 17rem; font-size: .78rem; padding: .38rem .55rem; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); background: #303858; }
+button:disabled { opacity: .5; cursor: default; }
+button[type="submit"] {
+  background: var(--mint); border-color: var(--mint); color: var(--bg); font-weight: 700;
+}
+button[type="submit"]:hover { background: #b4f8e3; color: var(--bg); }
+#microphone[data-recording="true"] {
+  border-color: var(--amber); color: var(--amber); background: #352b1d; font-weight: 650;
+}
+#stop { color: var(--red); border-color: #a85858; background: #382326; font-weight: 650; }
+.tabs button, #clear, #use-scene-goal { font-size: .76rem; padding: .33rem .58rem; }
+.tabs button[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+
+#messages {
+  height: clamp(9rem, 25vh, 18.5rem); overflow: auto;
+  padding: .65rem .9rem; scrollbar-color: #53677c transparent;
+}
+article {
+  --event: var(--muted);
+  padding: .42rem .6rem; border-left: 2px solid var(--event);
+  background: var(--inset); margin-bottom: .42rem;
+  overflow-wrap: anywhere; white-space: pre-wrap; font-size: .81rem;
+}
+article:last-child { margin-bottom: 0; }
+article small { display: block; color: var(--event); font: .72rem/1.45 var(--mono); margin-bottom: .14rem; }
+.user { --event: var(--blue); }
+.model { --event: var(--amber); }
+.receipt { --event: var(--mint); }
+.error, .interruption-row { --event: var(--red); }
+.subtle, #empty { color: var(--muted); font-size: .8rem; }
+
+.activity { margin-top: .85rem; }
+#activity-body { padding: .65rem .9rem; }
+#tracks-scroll { overflow-x: auto; scrollbar-color: #53677c transparent; }
+#tracks {
+  min-width: 540px; display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .24rem .68rem; align-items: center;
+}
+#tracks[hidden] { display: none; }
+.track-name { color: var(--muted); font-size: .75rem; }
+.track {
+  position: relative; height: 1.65rem; margin: 0 .72rem;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%),
+    linear-gradient(transparent 48%, var(--line) 48% 54%, transparent 54%);
+  border-left: 1px solid var(--line);
+}
+.track button {
+  position: absolute; left: var(--offset); top: 50%; transform: translate(-50%, -50%);
+  border: 1px solid var(--event); background: var(--inset); color: var(--event);
+  font: .72rem var(--mono); padding: 0; min-width: 1.45rem; height: 1.45rem; border-radius: 50%;
+}
+.track button:hover, .track button[aria-expanded="true"] {
+  background: var(--event); color: var(--bg);
+}
+.track .system { --event: var(--blue); }
+.track .interruption { --event: var(--red); }
+#track-range {
+  grid-column: 2; display: flex; justify-content: space-between;
+  margin: 0 .72rem; color: var(--muted); font: .68rem var(--mono);
+}
+.interruption-key { color: var(--red); font-size: .75rem; }
+.interruption-key::before { content: "●"; margin-right: .35rem; }
+#activity-detail { margin-top: .55rem; max-height: 10rem; overflow: auto; }
+#activity-detail:empty { display: none; }
+
+@media (max-width: 960px) {
+  main { grid-template-columns: 1fr; }
+  #messages { height: 11rem; }
+}
+</style>
+
+<header>
+  <div class="brand">
+    <span class="mark" aria-hidden="true">SD</span>
+    <div>
+      <p class="eyebrow">AnyDive / RUA Live</p>
+      <h1 data-message="Live robot control">Live robot control</h1>
+    </div>
+  </div>
+  <dl class="metrics">
+    <div class="metric"><dt data-message="Decision model">Decision model</dt><dd id="model-name">—</dd></div>
+    <div class="metric"><dt data-message="Observed frame rate">Observed frame rate</dt><dd id="frame-rate">—</dd></div>
+    <div class="metric"><dt data-message="Last model request">Last model request</dt><dd id="model-latency">—</dd></div>
+    <div class="metric"><dt data-message="Requests during motion">Requests during motion</dt><dd id="motion-requests">0</dd></div>
+  </dl>
+  <div class="header-actions">
+    <select id="episode-select" aria-label="Simulation scene"></select>
+    <select id="locale" aria-label="Interface language">
+      <option value="en" lang="en">English</option>
+      <option value="zh-CN" lang="zh-CN">中文</option>
+    </select>
+  </div>
+</header>
+
+<main>
+  <div id="monitor">
+    <figure class="panel">
+      <div class="bar">
+        <h2 id="robot-name" data-message="Live cameras">Live cameras</h2>
+        <div class="tabs" id="view-tabs" role="group" aria-label="Camera layout"></div>
+      </div>
+      <div class="screen" id="camera-screen" data-layout="2x1" data-view="grid">
+        <img id="eye" alt="Live synchronized camera views">
+        <span class="camera-chip" id="camera-chip" hidden></span>
+        <p id="camera-wait" data-message="Waiting for simulation…">Waiting for simulation…</p>
+      </div>
+      <figcaption>
+        <span id="views" data-message="Workspace & wrist synchronized views">Workspace &amp; wrist synchronized views</span>
+        <span id="sim-clock">t = 0.0 s · steps = 0</span>
+      </figcaption>
+    </figure>
+
+    <section class="panel" id="controls-panel" aria-label="Robot controls">
+      <form id="controls">
+        <input id="instruction" autocomplete="off"
+               placeholder="Try “Pick up the orange juice and put it in the basket”"
+               aria-label="Robot instruction">
+        <button type="submit" data-message="Send">Send</button>
+        <button type="button" id="use-scene-goal" data-message="Use scene goal">Use scene goal</button>
+        <button type="button" id="microphone" data-message="Start voice" disabled>Start voice</button>
+        <select id="language" aria-label="Speech recognition language">
+          <option value="zh-CN">普通话</option>
+          <option value="en-US">English</option>
+        </select>
+        <button type="button" id="reset" data-message="Reset scene">Reset scene</button>
+        <button type="button" id="stop" data-message="Stop motion">Stop motion</button>
+      </form>
+      <p id="speech" role="status"
+         data-message="Type or speak a new instruction to redirect mid-motion, or select Stop motion.">
+        Type or speak a new instruction to redirect mid-motion, or select Stop motion.
+      </p>
+    </section>
+  </div>
+
+  <aside>
+    <section class="panel" id="task-panel">
+      <div class="bar">
+        <h2 data-message="Current task">Current task</h2>
+        <p id="state" role="status" data-mode="ready" data-message="Waiting for simulation…">Waiting for simulation…</p>
+      </div>
+      <div class="readout">
+        <p class="eyebrow" data-message="Instruction">Instruction</p>
+        <p id="goal" data-message="No active instruction">No active instruction</p>
+      </div>
+      <div class="readout">
+        <p class="eyebrow" data-message="Scene default goal">Scene default goal</p>
+        <p id="scene-goal">—</p>
+      </div>
+      <div class="readout">
+        <p class="eyebrow" data-message="Latest model action">Latest model action</p>
+        <p id="action" data-message="No action yet">No action yet</p>
+        <dl id="axes" hidden></dl>
+      </div>
+      <div class="readout">
+        <p class="eyebrow" data-message="Latest result">Latest result</p>
+        <p id="result" data-message="No result yet">No result yet</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="bar">
+        <h2 data-message="Session history">Session history</h2>
+        <button id="clear" type="button" data-message="Clear context">Clear context</button>
+      </div>
+      <div id="messages" role="log" aria-live="polite">
+        <p id="empty" data-message="Instructions, actions and results appear here.">
+          Instructions, actions and results appear here.
+        </p>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<section class="panel activity">
+  <div class="bar">
+    <h2 data-message="Session timeline">Session timeline</h2>
+    <p class="subtle" data-message="Last 45 seconds · China time">Last 45 seconds · China time</p>
+    <span class="interruption-key" data-message="Interruption">Interruption</span>
+  </div>
+  <div id="activity-body">
+    <p id="activity-empty" class="subtle" data-message="No session events yet">No session events yet</p>
+    <div id="tracks-scroll">
+      <div id="tracks" hidden>
+        <span class="track-name" data-message="Instructions & stops">Instructions &amp; stops</span>
+        <div class="track" id="input-track"></div>
+        <span class="track-name" data-message="Model actions">Model actions</span>
+        <div class="track" id="model-track"></div>
+        <span class="track-name" data-message="Results">Results</span>
+        <div class="track" id="result-track"></div>
+        <div id="track-range"><span>−45 s</span><span>0 s</span></div>
+      </div>
+    </div>
+    <div id="activity-detail"></div>
+  </div>
+</section>
+
+<script type="module">
+import { display, locale, localize } from '/i18n.js';
+import { setupVoice } from '/voice.js';
+
+let eye = document.querySelector('#eye');
+const cameraScreen = document.querySelector('#camera-screen');
+const cameraChip = document.querySelector('#camera-chip');
+const cameraWait = document.querySelector('#camera-wait');
+const viewTabs = document.querySelector('#view-tabs');
+const viewsCaption = document.querySelector('#views');
+const simClock = document.querySelector('#sim-clock');
+const robotName = document.querySelector('#robot-name');
+const stateEl = document.querySelector('#state');
+const goalEl = document.querySelector('#goal');
+const sceneGoalEl = document.querySelector('#scene-goal');
+const actionEl = document.querySelector('#action');
+const axesEl = document.querySelector('#axes');
+const resultEl = document.querySelector('#result');
+const messagesEl = document.querySelector('#messages');
+const instructionInput = document.querySelector('#instruction');
+const useSceneGoalBtn = document.querySelector('#use-scene-goal');
+const microphoneBtn = document.querySelector('#microphone');
+const langSelect = document.querySelector('#language');
+const resetBtn = document.querySelector('#reset');
+const stopBtn = document.querySelector('#stop');
+const clearBtn = document.querySelector('#clear');
+const speechEl = document.querySelector('#speech');
+const episodeSelect = document.querySelector('#episode-select');
+const modelNameEl = document.querySelector('#model-name');
+const frameRateEl = document.querySelector('#frame-rate');
+const modelLatencyEl = document.querySelector('#model-latency');
+const motionRequestsEl = document.querySelector('#motion-requests');
+
+const tracks = document.querySelector('#tracks');
+const tracksScroll = document.querySelector('#tracks-scroll');
+const activityEmpty = document.querySelector('#activity-empty');
+const activityDetail = document.querySelector('#activity-detail');
+const inputTrack = document.querySelector('#input-track');
+const modelTrack = document.querySelector('#model-track');
+const resultTrack = document.querySelector('#result-track');
+
+const roleLabels = { user: 'You', model: 'Model', receipt: 'Result', error: 'Error', system: 'System' };
+const embodimentConfigs = {
+  libero_franka: {
+    title: 'LIBERO Franka',
+    layout: '2x1',
+    gridRatio: '2 / 1',
+    singleRatio: '1 / 1',
+    gridCaption: 'Workspace & wrist synchronized views',
+    tabs: [
+      { id: 'grid', label: 'All views' },
+      { id: 'workspace', label: 'Workspace' },
+      { id: 'closeup', label: 'Wrist close-up' }
+    ]
+  },
+  dual_x5: {
+    title: 'RoboDojo Dual ARX-X5',
+    layout: '2x2',
+    gridRatio: '4 / 3',
+    singleRatio: '4 / 3',
+    gridCaption: 'Workspace, table focus, left wrist, right wrist',
+    tabs: [
+      { id: 'grid', label: 'Four views' },
+      { id: 'workspace', label: 'Workspace' },
+      { id: 'focus', label: 'Table focus' },
+      { id: 'left_wrist', label: 'Left wrist' },
+      { id: 'right_wrist', label: 'Right wrist' }
+    ]
+  }
+};
+
+let currentEmbodiment = null;
+let currentView = 'grid';
+let serverRealtimeAvailable = false;
+let currentSceneGoal = '';
+let lastEventId = 0;
+let workerId = null;
+let clearedAt = 0;
+let rateSample = null;
+let naturalGridRatio = '2 / 1';
+let postingReset = false;
+let selectedTimelineId = null;
+const timelineSeconds = 45;
+
+function rebuildViewTabs(embKey) {
+  const cfg = embodimentConfigs[embKey] || embodimentConfigs.libero_franka;
+  currentEmbodiment = embKey;
+  cameraScreen.dataset.layout = cfg.layout;
+  viewTabs.replaceChildren();
+  if (!cfg.tabs.some(tb => tb.id === currentView)) currentView = 'grid';
+  for (const tb of cfg.tabs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.view = tb.id;
+    display(btn, tb.label);
+    btn.onclick = () => {
+      currentView = tb.id;
+      renderViewSelection();
+    };
+    viewTabs.append(btn);
+  }
+  renderViewSelection();
+}
+
+function renderViewSelection() {
+  const cfg = embodimentConfigs[currentEmbodiment] || embodimentConfigs.libero_franka;
+  cameraScreen.dataset.view = currentView;
+  cameraScreen.style.setProperty('--view-ratio', currentView === 'grid' ? naturalGridRatio : cfg.singleRatio);
+  display(robotName, cfg.title);
+  for (const btn of viewTabs.querySelectorAll('button')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.view === currentView));
+  }
+  const activeTab = cfg.tabs.find(tb => tb.id === currentView) || cfg.tabs[0];
+  const cap = currentView === 'grid' ? cfg.gridCaption : activeTab.label;
+  display(viewsCaption, cap);
+  display(cameraChip, activeTab.label);
+  cameraChip.hidden = currentView === 'grid';
+}
+
+locale.onchange = () => {
+  try { localStorage.setItem('anydive.rua.locale', locale.value); } catch {}
+  localize();
+  if (currentEmbodiment) renderViewSelection();
+};
+localize();
+
+let sending = Promise.resolve();
+async function postJson(path, payload = {}) {
+  const resp = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!resp.ok) throw new Error((await resp.text()) || `HTTP ${resp.status}`);
+  return resp.json();
+}
+
+function sendInstruction(text, source = 'text') {
+  const clean = (text || '').trim();
+  if (!clean) return;
+  sending = sending.then(async () => {
+    try {
+      await postJson('/instruction', { text: clean, source });
+      if (source === 'text' && instructionInput.value.trim() === clean) {
+        instructionInput.value = '';
+      }
+    } catch (err) {
+      display(speechEl, `Send failed: ${err.message}`, true);
+    }
+  });
+}
+
+const stopVoice = setupVoice({
+  button: microphoneBtn,
+  caption: speechEl,
+  langSelect,
+  useServerRealtime: () => serverRealtimeAvailable,
+  onBrowserTranscript: text => sendInstruction(text, 'voice')
+});
+
+document.querySelector('#controls').onsubmit = ev => {
+  ev.preventDefault();
+  sendInstruction(instructionInput.value, 'text');
+};
+
+useSceneGoalBtn.onclick = () => {
+  if (!currentSceneGoal) return;
+  instructionInput.value = currentSceneGoal;
+  instructionInput.focus();
+};
+
+stopBtn.onclick = () => {
+  stopVoice();
+  sending = sending.then(async () => {
+    try { await postJson('/stop'); }
+    catch (err) { display(speechEl, `Stop failed: ${err.message}`, true); }
+  });
+};
+
+clearBtn.onclick = () => {
+  clearBtn.disabled = true;
+  stopVoice();
+  sending = sending.then(async () => {
+    try {
+      const res = await postJson('/clear');
+      resetLocalHistory(res.cleared_at);
+    } catch (err) {
+      display(speechEl, `Clear failed: ${err.message}`, true);
+    } finally {
+      clearBtn.disabled = false;
+    }
+  });
+};
+
+function triggerReset(episodeIdx = null) {
+  postingReset = resetBtn.disabled = true;
+  stopVoice();
+  sending = sending.then(async () => {
+    try {
+      const body = episodeIdx === null ? {} : { episode_index: Number(episodeIdx) };
+      await postJson('/reset', body);
+    } catch (err) {
+      display(speechEl, `Reset failed: ${err.message}`, true);
+    } finally {
+      postingReset = false;
+    }
+  });
+}
+
+resetBtn.onclick = () => triggerReset(null);
+episodeSelect.onchange = () => triggerReset(Number(episodeSelect.value));
+
+function resetLocalHistory(epoch) {
+  clearedAt = epoch;
+  messagesEl.replaceChildren();
+  lastEventId = 0;
+  const empty = document.createElement('p');
+  empty.id = 'empty';
+  display(empty, 'Context cleared. Send a new instruction.');
+  messagesEl.append(empty);
+  renderTimeline([]);
+  goalEl.removeAttribute('data-active');
+  display(goalEl, 'No active instruction');
+  display(actionEl, 'No action yet');
+  axesEl.hidden = true;
+  display(resultEl, 'No result yet');
+}
+
+function clockSeconds(hhmmss) {
+  const [h, m, s] = hhmmss.split(':').map(Number);
+  return h * 3600 + m * 60 + s;
+}
+
+function buildHistoryRow(ev) {
+  const row = document.createElement('article');
+  row.className = ev.interruption ? 'interruption-row' : ev.kind;
+  const small = document.createElement('small');
+  const role = document.createElement('span');
+  display(role, roleLabels[ev.kind] || 'System');
+  small.append(role, ` · #${ev.rev} · ${ev.time}`);
+  const body = document.createElement('span');
+  const isLiteral = ev.kind === 'user' || ev.kind === 'model' || ev.text.startsWith('Scene ready:') || ev.text.startsWith('Reset complete');
+  display(body, ev.text, isLiteral);
+  row.append(small, body);
+  return row;
+}
+
+function renderTimeline(events) {
+  const followLatest = tracksScroll.scrollWidth - tracksScroll.clientWidth - tracksScroll.scrollLeft < 10;
+  activityEmpty.hidden = events.length > 0;
+  tracks.hidden = events.length === 0;
+  activityDetail.replaceChildren();
+  for (const tr of [inputTrack, modelTrack, resultTrack]) tr.replaceChildren();
+  if (!events.length) {
+    selectedTimelineId = null;
+    return;
+  }
+  const endSec = clockSeconds(events.at(-1).time);
+  const groups = new Map();
+  for (const ev of events) {
+    const age = (endSec - clockSeconds(ev.time) + 86400) % 86400;
+    if (age > timelineSeconds) continue;
+    const track = ev.kind === 'model' ? modelTrack
+      : (ev.kind === 'receipt' || ev.kind === 'error') ? resultTrack
+      : inputTrack;
+    const bucket = Math.floor(age / 2) * 2;
+    const key = `${track.id}/${bucket}`;
+    if (!groups.has(key)) groups.set(key, { track, bucket, events: [] });
+    groups.get(key).events.push(ev);
+  }
+  for (const grp of groups.values()) {
+    const last = grp.events.at(-1);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const hasInterrupt = grp.events.some(e => e.interruption);
+    btn.className = hasInterrupt ? 'interruption' : last.kind;
+    btn.style.setProperty('--offset', `${100 * (1 - grp.bucket / timelineSeconds)}%`);
+    btn.textContent = grp.events.length === 1 ? '•' : String(grp.events.length);
+    btn.setAttribute('aria-label', grp.events.map(e => `${e.time} · ${e.text}`).join(' / '));
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = () => {
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      selectedTimelineId = expanded ? null : last.id;
+      tracks.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-expanded', String(!expanded));
+      activityDetail.replaceChildren(...(expanded ? [] : grp.events.map(buildHistoryRow)));
+    };
+    grp.track.append(btn);
+    if (grp.events.some(e => e.id === selectedTimelineId)) {
+      btn.setAttribute('aria-expanded', 'true');
+      activityDetail.replaceChildren(...grp.events.map(buildHistoryRow));
+    }
+  }
+  if (followLatest) tracksScroll.scrollLeft = tracksScroll.scrollWidth;
+}
+
+function updateHistory(events) {
+  const prevId = lastEventId;
+  const atBottom = messagesEl.scrollHeight - messagesEl.clientHeight - messagesEl.scrollTop < 40;
+  if (events.length && events.at(-1).id < lastEventId) {
+    messagesEl.replaceChildren();
+    lastEventId = 0;
+  }
+  for (const ev of events) {
+    if (ev.id <= lastEventId) continue;
+    document.querySelector('#empty')?.remove();
+    messagesEl.append(buildHistoryRow(ev));
+    while (messagesEl.childElementCount > 150) messagesEl.firstElementChild.remove();
+    lastEventId = ev.id;
+  }
+  if (lastEventId !== prevId) renderTimeline(events);
+  if (atBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+let prevObjectUrl = null;
+function connectFrameStream() {
+  const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${wsProto}//${location.host}/frames`);
+  ws.onmessage = async ev => {
+    const nextUrl = URL.createObjectURL(ev.data);
+    const nextImg = eye.cloneNode(false);
+    nextImg.src = nextUrl;
+    try {
+      await nextImg.decode();
+      if (ws.readyState !== WebSocket.OPEN) {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      nextImg.alt = eye.alt;
+      eye.replaceWith(nextImg);
+      eye = nextImg;
+      naturalGridRatio = `${nextImg.naturalWidth} / ${nextImg.naturalHeight}`;
+      if (currentView === 'grid') {
+        cameraScreen.style.setProperty('--view-ratio', naturalGridRatio);
+      }
+      cameraWait.hidden = true;
+      if (prevObjectUrl) URL.revokeObjectURL(prevObjectUrl);
+      prevObjectUrl = nextUrl;
+    } catch {
+      URL.revokeObjectURL(nextUrl);
+    }
+    if (ws.readyState === WebSocket.OPEN) ws.send('next');
+  };
+  ws.onclose = () => {
+    display(cameraWait, 'Camera feed disconnected');
+    cameraWait.hidden = false;
+    setTimeout(connectFrameStream, 650);
+  };
+}
+connectFrameStream();
+
+function populateEpisodeOptions(episodes, activeIdx) {
+  if (episodeSelect.options.length !== episodes.length) {
+    episodeSelect.replaceChildren();
+    for (const ep of episodes) {
+      const opt = document.createElement('option');
+      opt.value = String(ep.index);
+      opt.textContent = ep.label;
+      episodeSelect.append(opt);
+    }
+  }
+  if (!postingReset) episodeSelect.value = String(activeIdx);
+}
+
+async function pollState() {
+  try {
+    const resp = await fetch('/state');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const info = await resp.json();
+
+    if (workerId && info.worker_id !== workerId) {
+      messagesEl.replaceChildren();
+      lastEventId = clearedAt = 0;
+      rateSample = null;
+      frameRateEl.textContent = '—';
+      renderTimeline([]);
+    }
+    workerId = info.worker_id;
+    serverRealtimeAvailable = Boolean(info.realtime_voice);
+
+    if (info.embodiment && info.embodiment !== currentEmbodiment) {
+      rebuildViewTabs(info.embodiment);
+    }
+    if (Array.isArray(info.episodes)) {
+      populateEpisodeOptions(info.episodes, info.episode_index ?? 0);
+    }
+
+    if (info.cleared_at > clearedAt) {
+      resetLocalHistory(info.cleared_at);
+    }
+
+    resetBtn.disabled = postingReset || Boolean(info.resetting);
+    episodeSelect.disabled = resetBtn.disabled;
+    display(resetBtn, resetBtn.disabled ? 'Resetting…' : 'Reset scene');
+
+    modelNameEl.textContent = info.decision_model || '—';
+    motionRequestsEl.textContent = String(info.motion_requests ?? 0);
+    const reqMs = info.latency_ms?.request;
+    modelLatencyEl.textContent = Number.isFinite(reqMs) ? `${Math.round(reqMs)} ms` : '—';
+    simClock.textContent = `t = ${(info.sim_time_s ?? 0).toFixed(1)} s · steps = ${info.total_steps ?? 0}`;
+
+    const now = performance.now();
+    if (!rateSample) rateSample = { t: now, seq: info.frame_seq };
+    const dt = (now - rateSample.t) / 1000;
+    if (dt >= 2.5) {
+      frameRateEl.textContent = `${((info.frame_seq - rateSample.seq) / dt).toFixed(1)} Hz`;
+      rateSample = { t: now, seq: info.frame_seq };
+    }
+
+    currentSceneGoal = info.scene_task || '';
+    sceneGoalEl.textContent = currentSceneGoal || '—';
+
+    stateEl.dataset.mode = info.mode || 'ready';
+    const statusLiteral = info.status?.startsWith('Move arm:') || info.status?.startsWith('L(');
+    display(stateEl, info.status || 'Ready', statusLiteral);
+
+    if (info.goal) {
+      goalEl.setAttribute('data-active', 'true');
+      display(goalEl, info.goal, true);
+    } else {
+      goalEl.removeAttribute('data-active');
+      display(goalEl, 'No active instruction');
+    }
+
+    const actText = info.latest_action || 'No action yet';
+    display(actionEl, actText, actText !== 'No action yet');
+
+    const axisList = Array.isArray(info.latest_axes) ? info.latest_axes : [];
+    axesEl.hidden = axisList.length === 0;
+    if (axisList.length > 0) {
+      axesEl.replaceChildren(
+        ...axisList.map(item => {
+          const box = document.createElement('div');
+          const dtEl = document.createElement('dt');
+          dtEl.textContent = item.label;
+          const ddEl = document.createElement('dd');
+          ddEl.textContent = item.value;
+          box.append(dtEl, ddEl);
+          return box;
+        })
+      );
+    }
+
+    const resText = info.latest_result || 'No result yet';
+    display(resultEl, resText);
+
+    updateHistory(info.history || []);
+  } catch {
+    rateSample = null;
+    frameRateEl.textContent = '—';
+    stateEl.dataset.mode = 'offline';
+    display(stateEl, 'Controller disconnected');
+  } finally {
+    setTimeout(pollState, 220);
+  }
+}
+pollState();
+</script>
+</html>

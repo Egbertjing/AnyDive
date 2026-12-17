@@ -1,0 +1,235 @@
+const ffi = require("koffi");
+const { windowsTyping } = require("./input-guard");
+const mac = process.platform === "darwin";
+const keys = {
+  enter: [36, 13],
+  tab: [48, 9],
+  space: [49, 32],
+  escape: [53, 27],
+  backspace: [51, 8],
+  delete: [117, 46],
+  left: [123, 37],
+  right: [124, 39],
+  down: [125, 40],
+  up: [126, 38],
+  home: [115, 36],
+  end: [119, 35],
+  pageup: [116, 33],
+  pagedown: [121, 34],
+  primary: [55, 17],
+  ctrl: [59, 17],
+  shift: [56, 16],
+  alt: [58, 18],
+  meta: [55, 91],
+  "-": [27, 189],
+  "=": [24, 187],
+  ",": [43, 188],
+  ".": [47, 190],
+  "/": [44, 191],
+  "[": [33, 219],
+  "]": [30, 221],
+};
+[
+  0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32,
+  9, 13, 7, 16, 6,
+].forEach((code, i) => (keys[String.fromCharCode(97 + i)] = [code, 65 + i]));
+[29, 18, 19, 20, 21, 23, 22, 26, 28, 25].forEach(
+  (code, i) => (keys[i] = [code, 48 + i]),
+);
+
+function foregroundProcess() {
+  const objc = ffi.load("/usr/lib/libobjc.A.dylib");
+  const getClass = objc.func("void *objc_getClass(const char *)");
+  const selector = objc.func("void *sel_registerName(const char *)");
+  const object = objc.func("void *objc_msgSend(void *, void *)");
+  const integer = objc.func("int objc_msgSend(void *, void *)");
+  const workspace = object(
+    getClass("NSWorkspace"),
+    selector("sharedWorkspace"),
+  );
+  const front = selector("frontmostApplication");
+  const pid = selector("processIdentifier");
+  return () => {
+    const app = object(workspace, front);
+    const target = app && integer(app, pid);
+    if (!(target > 0) || target === process.pid)
+      throw Error("No foreground app to receive Escape.");
+    return target;
+  };
+}
+
+function quartz() {
+  const lib = ffi.load(
+    "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+  );
+  const point = ffi.struct("SkyPoint", { x: "double", y: "double" });
+  const mouse = lib.func("CGEventCreateMouseEvent", "void *", [
+    "void *",
+    "int",
+    point,
+    "int",
+  ]);
+  const wheel = lib.func(
+    "void *CGEventCreateScrollWheelEvent(void *, int, uint32_t, ...)",
+  );
+  const keyboard = lib.func(
+    "void *CGEventCreateKeyboardEvent(void *, uint16_t, bool)",
+  );
+  const unicode = lib.func(
+    "void CGEventKeyboardSetUnicodeString(void *, unsigned long, const void *)",
+  );
+  const flags = lib.func("void CGEventSetFlags(void *, uint64_t)");
+  const field = lib.func(
+    "void CGEventSetIntegerValueField(void *, int, int64_t)",
+  );
+  const post = lib.func("void CGEventPost(int, void *)");
+  const postToPid = lib.func("void CGEventPostToPid(int, void *)");
+  const release = lib.func("void CFRelease(void *)");
+  const idle = lib.func(
+    "double CGEventSourceSecondsSinceLastEventType(int, uint32_t)",
+  );
+  const sessionTap = 1;
+  const emit = (e, pid, tap = 0) => {
+    try {
+      if (pid === undefined) post(tap, e);
+      else postToPid(pid, e);
+    } finally {
+      release(e);
+    }
+  };
+  function pointer(type, p, button) {
+    const e = mouse(null, type, p, button);
+    flags(e, heldMask());
+    return e;
+  }
+  return {
+    requestScreen: () => lib.func("bool CGRequestScreenCaptureAccess(void)")(),
+    typing: () => idle(1, 10) < 0.032,
+    physicalClick: () => Math.min(idle(1, 1), idle(1, 3)) < 0.035,
+    move: (p, dragging = false) =>
+      emit(pointer(dragging ? 6 : 5, p, 0), undefined, sessionTap),
+    mouseButton: (p, down) =>
+      emit(pointer(down ? 1 : 2, p, 0), undefined, sessionTap),
+    click(p, button, count) {
+      const right = button === "right";
+      for (let i = 1; i <= count; i++)
+        for (const type of right ? [3, 4] : [1, 2]) {
+          const e = pointer(type, p, +right);
+          field(e, 1, i);
+          emit(e, undefined, sessionTap);
+        }
+    },
+    scroll: (dy, dx = 0) => emit(wheel(null, 0, 2, "int", -dy, "int", -dx)),
+    escapeTarget: foregroundProcess(),
+    key(code, down, mask, pid) {
+      const e = keyboard(null, code, down);
+      flags(e, mask);
+      emit(e, pid);
+    },
+    type(value) {
+      for (const chunk of value.match(/.{1,12}/gsu) || []) {
+        for (const down of [true, false]) {
+          const e = keyboard(null, 0, down);
+          flags(e, 0);
+          unicode(e, chunk.length, Buffer.from(chunk, "utf16le"));
+          emit(e);
+        }
+      }
+    },
+  };
+}
+function windows() {
+  const lib = ffi.load("user32.dll");
+  const move = lib.func("int SetCursorPos(int, int)");
+  const mouse = lib.func(
+    "void mouse_event(uint32_t, uint32_t, uint32_t, uint32_t, uintptr_t)",
+  );
+  const send = lib.func("uint32_t SendInput(uint32_t, const void *, int)");
+  const active = lib.func("void *GetForegroundWindow()");
+  const focus = lib.func("int SetForegroundWindow(void *)");
+  const held = lib.func("int16_t GetAsyncKeyState(int)");
+  const extended = new Set([33, 34, 35, 36, 37, 38, 39, 40, 46]);
+  function key(code, down, unicode = false) {
+    const b = Buffer.alloc(40);
+    b.writeUInt32LE(1);
+    b.writeUInt16LE(code, unicode ? 10 : 8);
+    b.writeUInt32LE(
+      (unicode ? 4 : extended.has(code) ? 1 : 0) | (down ? 0 : 2),
+      12,
+    );
+    if (!send(1, b, 40)) throw Error("Windows blocked input to this window.");
+  }
+  return {
+    active,
+    focus,
+    typing: () => windowsTyping(held),
+    move: (p) => {
+      if (!move(p.x, p.y)) throw Error("Windows could not move the pointer.");
+    },
+    click(p, button, count) {
+      const flag = button === "right" ? 8 : 2;
+      for (let i = 0; i < count; i++) {
+        mouse(flag, 0, 0, 0, 0);
+        mouse(flag * 2, 0, 0, 0, 0);
+      }
+    },
+    scroll: (dy) => mouse(2048, 0, 0, -dy >>> 0, 0),
+    key: (code, down) => key(code, down),
+    type(value) {
+      for (let i = 0; i < value.length; i++)
+        for (const down of [true, false]) key(value.charCodeAt(i), down, true);
+    },
+  };
+}
+const driver = mac ? quartz() : windows();
+const modifiers = {
+  primary: 1 << 20,
+  meta: 1 << 20,
+  shift: 1 << 17,
+  ctrl: 1 << 18,
+  alt: 1 << 19,
+};
+const pressed = new Set();
+const heldMask = () =>
+  [...pressed].reduce((mask, key) => mask | modifiers[key], 0);
+driver.modifier = (name, down) => {
+  if (!Object.hasOwn(modifiers, name)) throw Error("Unsupported modifier");
+  if (down) pressed.add(name);
+  else pressed.delete(name);
+  driver.key(keys[name][mac ? 0 : 1], down, heldMask());
+};
+driver.press = (value) => {
+  const chord = value
+    .toLowerCase()
+    .split("+")
+    .map((s) => s.trim());
+  if (
+    chord.length > 5 ||
+    chord.some(
+      (k, i) =>
+        !Object.hasOwn(keys, k) ||
+        (i < chord.length - 1 && !Object.hasOwn(modifiers, k)),
+    )
+  )
+    throw Error("Unsupported shortcut");
+  const pid =
+    mac && chord.length === 1 && chord[0] === "escape"
+      ? driver.escapeTarget()
+      : undefined;
+  let mask = heldMask();
+  const held = [];
+  try {
+    for (const k of chord) {
+      if (pressed.has(k) || (k === "primary" && pressed.has("meta"))) continue;
+      mask |= modifiers[k] || 0;
+      driver.key(keys[k][mac ? 0 : 1], true, mask, pid);
+      held.unshift(k);
+    }
+  } finally {
+    for (const k of held) {
+      mask &= ~(modifiers[k] || 0);
+      driver.key(keys[k][mac ? 0 : 1], false, mask, pid);
+    }
+  }
+};
+module.exports = driver;
