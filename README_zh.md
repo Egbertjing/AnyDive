@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://github.com/jd-opensource/AnyDive/raw/refs/heads/main/artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%BC%94%E7%A4%BA-3454F5?style=for-the-badge" alt="体验机器人演示"></a>
+  <a href="#community"><img src="https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1%E4%BA%A4%E6%B5%81%E7%BE%A4-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="加入 AnyDive 微信交流群"></a>
 </p>
 
 https://github.com/user-attachments/assets/124c2957-7669-4ac8-a769-6c9ccf7e65ea
@@ -226,6 +227,12 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 - [ ] **AnyDive-Windows**
 - [ ] **AnyDive-Linux**
 - [ ] **全双工语音模型**，让你在机器人操作时随时打断、修改指令。
+
+<h2 id="community">微信交流群</h2>
+
+<p>用微信扫描二维码加入 AnyDive 交流群。二维码有效期见图。</p>
+
+<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="260" alt="AnyDive 交流群 1 微信入群二维码"></a>
 
 ## 致谢
 

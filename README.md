@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://github.com/jd-opensource/AnyDive/raw/refs/heads/main/artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
+  <a href="#community"><img src="https://img.shields.io/badge/WeChat%20group-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="Join the AnyDive WeChat group"></a>
 </p>
 
 https://github.com/user-attachments/assets/124c2957-7669-4ac8-a769-6c9ccf7e65ea
@@ -226,6 +227,12 @@ Use the `.venv` created above from the repository root. The first command tests 
 - [ ] **AnyDive-Windows**
 - [ ] **AnyDive-Linux**
 - [ ] **Full-duplex voice model** that lets you interrupt and revise instructions while the robot works.
+
+<h2 id="community">Community</h2>
+
+<p>Scan the QR code in WeChat to join the AnyDive discussion group. See the image for the invitation’s expiry date.</p>
+
+<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="260" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
 
 ## Acknowledgments
 
