@@ -265,6 +265,14 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="AnyDive 交流群 1 微信入群二维码"></a>
 
+## 贡献者
+
+JoyAI Team
+
+Shuai Dong、Haiyuan Wang、Yongfu Zhu、Ji Zhao、Caoyuan Ma、Taiqiang Wu、Xuehui Wang、Wenqi Shao（负责人）、Jiaqi Wang
+
+通讯邮箱：shaowenqi.6@jd.com、wangjiaqi@jd.com
+
 ## 致谢
 
 感谢 [OpenSky](https://github.com/saadkamal/opensky) 和 [Freefall](https://github.com/walidboulanouar/freefall) 的作者与贡献者开源并分享他们的工作。
