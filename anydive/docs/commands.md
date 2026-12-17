@@ -2,6 +2,8 @@
 
 # Local desktop commands
 
+**English** · [简体中文](commands_zh.md)
+
 For a first test, choose **Skip for now**, type `label Hello` in the bar and press Enter. A label appears for a few seconds. You can do this without an account, API key or installed model.
 
 Try the following in an empty browser window. Submit each line separately.

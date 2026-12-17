@@ -89,9 +89,12 @@
     "extraResources": [
       "LICENSE",
       "NOTICE.md",
+      "NOTICE_zh.md",
       "docs",
       "SECURITY.md",
-      "README.md"
+      "SECURITY_zh.md",
+      "README.md",
+      "README_zh.md"
     ],
     "compression": "normal",
     "toolsets": {

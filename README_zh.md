@@ -62,7 +62,7 @@ RUA 演示在仿真主机上运行，可通过浏览器控制。
 2. 按 **Ctrl + Space** 打开悬浮栏，在 **Settings → Connection** 配置视觉模型。首次使用时建议保留 **Preview** 模式。
 3. 打开空白文档，在 **Entire desktop** 中选择该窗口，提交「输入 Sample 并检查结果」。预览模式会把所选窗口的截图发送给服务商，并显示操作计划。切换到 **Control** 后再次提交即可执行。按 **Esc** 暂停。
 
-麦克风配置、截图范围及源码构建步骤见 [Windows 客户端指南](anydive/docs/windows.md)。
+麦克风配置、截图范围及源码构建步骤见 [Windows 客户端指南](anydive/docs/windows_zh.md)。
 
 <a id="anydive-macos"></a>
 
@@ -74,7 +74,7 @@ RUA 演示在仿真主机上运行，可通过浏览器控制。
 4. 在悬浮栏开启 **Vision**。**Preview** 只显示计划，切到 **Control** 才会执行。试着输入「打开计算器，计算 37 × 16」，检查结果是否为 **592**。
 5. 想连续对话时，启用 **OpenAI realtime voice** 并点击麦克风。开口可以打断正在执行的动作，接着说「改成乘以 18」或「继续」。按一次 `Esc` 暂停，一秒内再按一次结束会话。已执行的操作不会撤销。
 
-使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README.md)。
+使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README_zh.md)。
 
 <a id="rua-setup"></a>
 
@@ -246,7 +246,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
       <strong>Mobile</strong><br>
       <sub>◷ 即将推出</sub><br>
-      <a href="mobile_anydive/README.md">Android 指南</a>
+      <a href="mobile_anydive/README_zh.md">Android 指南</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
@@ -287,4 +287,4 @@ JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、C
 
 ## 开发与许可
 
-[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE.md) · [仿真资源声明](benchmarks/NOTICE)
+[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README_zh.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE_zh.md) · [仿真资源声明](benchmarks/NOTICE)

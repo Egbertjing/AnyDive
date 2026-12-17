@@ -33,8 +33,11 @@ module.exports = (build) => {
       "package-lock.json",
       "LICENSE",
       "NOTICE.md",
+      "NOTICE_zh.md",
       "README.md",
+      "README_zh.md",
       "SECURITY.md",
+      "SECURITY_zh.md",
       "docs",
       ".npmrc",
     ]) {
