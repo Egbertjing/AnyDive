@@ -219,11 +219,13 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 .venv/bin/python -B benchmarks/sim/rosworld/check_stream.py
 ```
 
-## 即将推出
+## 开发计划
 
-**AnyDive-Mobile** · **AnyDive-Windows** · **AnyDive-Linux**
-
-我们也在准备一款全双工模型，让机器人像演示中那样，一边操作，一边听你调整指令。
+- [x] **AnyDive macOS 版** · [Apple 芯片版安装包](artifacts/anydive-macos-arm64/)
+- [ ] **AnyDive-Mobile**
+- [ ] **AnyDive-Windows**
+- [ ] **AnyDive-Linux**
+- [ ] **全双工语音模型**，让你在机器人操作时随时打断、修改指令。
 
 ## 致谢
 

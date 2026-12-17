@@ -219,11 +219,13 @@ Use the `.venv` created above from the repository root. The first command tests 
 .venv/bin/python -B benchmarks/sim/rosworld/check_stream.py
 ```
 
-## Coming soon
+## Roadmap
 
-**AnyDive-Mobile** · **AnyDive-Windows** · **AnyDive-Linux**
-
-We’re also preparing a full-duplex model for the real-time back-and-forth shown in the demo.
+- [x] **AnyDive for macOS** · [Apple silicon installer](artifacts/anydive-macos-arm64/)
+- [ ] **AnyDive-Mobile**
+- [ ] **AnyDive-Windows**
+- [ ] **AnyDive-Linux**
+- [ ] **Full-duplex voice model** that lets you interrupt and revise instructions while the robot works.
 
 ## Acknowledgments
 
