@@ -2,6 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   pointerMode,
+  actionGuard,
+  inputReason,
+  Takeover,
   movedDuringAction,
   watchMovement,
   alignWindowsPointer,
@@ -36,11 +39,10 @@ test("pointer modes have bounded defaults even with malformed preferences", () =
     ["controller"],
     999,
   ]) {
-    assert.equal(pointerMode(mode, "win32"), "standard");
-    assert.equal(pointerMode(mode, "darwin"), "sensitive");
-    assert.equal(pointerMode(mode, "linux"), "sensitive");
+    assert.equal(pointerMode(mode), "smart");
   }
-  assert.equal(pointerMode("controller", "win32"), "controller");
+  for (const mode of ["smart", "sensitive", "standard", "controller"])
+    assert.equal(pointerMode(mode), mode);
 });
 
 test("action drift is relative to the target, including diagonal movement", () => {
@@ -141,4 +143,71 @@ test("Windows retries transient stick drift once and requires an exact final cur
     else assert.throws(click, /off target/);
     assert.deepEqual(moves, Array(attempts).fill(point(-1000, 600)));
   }
+});
+
+test("Smart ignores jitter, a bump and its return, including a stationary offset", () => {
+  for (const x of [5, 7, 20, 40, 119]) {
+    const moved = watchMovement();
+    assert.equal(moved(point(0), 0), false);
+    assert.equal(moved(point(x), 24), false);
+    assert.equal(moved.pending, x > 5);
+    assert.equal(moved(point(x), 249), false);
+    assert.equal(moved.pending, false);
+    assert.equal(moved(point(x), 900), false);
+    assert.deepEqual(moved.origin, point(0));
+    assert.equal(moved(point(0), 930), false);
+    assert.equal(moved(point(0), 1200), false);
+    assert.equal(moved.pending, false);
+  }
+});
+
+test("Smart stops a large jump and sustained movement but not a delayed sample", () => {
+  const jump = watchMovement("smart");
+  jump(point(0), 0);
+  assert.equal(jump(point(72, 96), 24), true);
+  const moved = watchMovement("smart");
+  moved(point(0), 0);
+  for (let i = 1; i <= 6; i++)
+    assert.equal(moved(point(i * 10), i * 50), false);
+  assert.equal(moved(point(70), 350), true);
+  const stalled = watchMovement("smart");
+  stalled(point(0), 0);
+  assert.equal(stalled(point(20), 25), false);
+  assert.equal(stalled(point(22), 1000), false);
+  assert.equal(stalled(point(22), 1250), false);
+  assert.equal(stalled.pending, false);
+});
+
+test("A click, key or focused bar interrupts even during Smart settling", async () => {
+  for (const [click, key, focused, message] of [
+    [true, false, false, /Mouse click/],
+    [false, true, false, /Keyboard input/],
+    [false, false, true, /Input bar/],
+  ]) {
+    let polls = 0;
+    const check = actionGuard({
+      mode: "smart",
+      point: () => point(40),
+      taken: () =>
+        ++polls > 1 &&
+        inputReason({ physicalClick: () => click, typing: () => key }, focused),
+      move: assert.fail,
+    });
+    await assert.rejects(check(point(0), { align: true }), message);
+    assert.equal(polls, 2);
+  }
+});
+
+test("Smart never clicks through a failed pointer correction or overrides strict mode", async () => {
+  let attempts = 0;
+  const check = actionGuard({
+    mode: "smart",
+    point: () => point(3),
+    taken: () => false,
+    move: () => attempts++,
+  });
+  await assert.rejects(check(point(0), { align: true }), /off target/);
+  assert.equal(attempts, 1);
+  await assert.rejects(check(point(30), { strict: true }), Takeover);
+  assert.equal(attempts, 1);
 });

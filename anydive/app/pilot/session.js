@@ -1,3 +1,4 @@
+const { Takeover } = require("../input-guard");
 const { Memory, excerpt } = require("./memory");
 const { Transport } = require("./transport");
 const { parse, instructions } = require("./dsl");
@@ -97,9 +98,13 @@ class Pilot {
   candidate(probability) {
     this.holdUntil = probability >= 0.6 ? performance.now() + 120 : 0;
   }
-  controls(display) {
+  controls(display, motion) {
     const ctx = this.env.controls(display);
-    return { ...ctx, hesitating: () => performance.now() < this.holdUntil };
+    return {
+      ...ctx,
+      motion,
+      hesitating: () => performance.now() < this.holdUntil,
+    };
   }
   listen() {
     if (this.listening) return;
@@ -449,7 +454,7 @@ class Pilot {
                 .join("\n"),
           );
         }
-        env.disarm();
+        const motion = env.disarm();
         const receipt = Object.assign(stream.receipt, {
           requested: steps.length,
           commands: call.input.slice(0, 1400),
@@ -461,7 +466,7 @@ class Pilot {
         try {
           await (env.execute || execute)(
             steps.slice(receipt.completed),
-            this.controls(cap.display),
+            this.controls(cap.display, motion),
             combined,
             receipt,
           );
@@ -496,7 +501,7 @@ class Pilot {
         const message = deadline.aborted
           ? tr("Task time limit reached.")
           : e.message;
-        if (/took control|Deletion cancelled/.test(message)) {
+        if (e instanceof Takeover || message === "Deletion cancelled") {
           this.pause();
           if (message === "Deletion cancelled") {
             this.pending = false;

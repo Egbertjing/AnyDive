@@ -1,7 +1,9 @@
-const limits = { sensitive: 5, standard: 10, controller: 16 };
-function pointerMode(value, platform = process.platform) {
+const { setTimeout: delay } = require("node:timers/promises");
+// Smart uses the original strict distance during drags and held modifiers.
+const limits = { smart: 5, sensitive: 5, standard: 10, controller: 16 };
+function pointerMode(value) {
   if (typeof value === "string" && Object.hasOwn(limits, value)) return value;
-  return platform === "win32" ? "standard" : "sensitive";
+  return "smart";
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -10,7 +12,37 @@ function movedDuringAction(mode, expected, current) {
   return distance(expected, current) > limits[pointerMode(mode)];
 }
 
+// Keep the original target across the model wait and execution. Settling a
+// bump must never turn the new cursor position into the intended click.
+function smartMovement() {
+  let previous, started, changed;
+  function sample(point, now = performance.now()) {
+    if (!previous) {
+      previous = sample.origin = point;
+      return false;
+    }
+    const offset = distance(sample.origin, point);
+    if (offset >= 120) return true;
+    if (sample.pending && now - changed >= 225) sample.pending = false;
+    if (distance(previous, point) >= 2) {
+      previous = point;
+      if (sample.pending || offset > limits.smart) {
+        if (!sample.pending) started = now;
+        sample.pending = true;
+        changed = now;
+        // Only fresh motion counts. A stationary pointer cannot trigger
+        // takeover just because a timer ran late.
+        if (now - started >= 300) return true;
+      }
+    }
+    return false;
+  }
+  sample.pending = false;
+  return sample;
+}
+
 function watchMovement(mode) {
+  if (pointerMode(mode) === "smart") return smartMovement();
   const limit = Math.max(6, limits[pointerMode(mode)]);
   let origin, anchor, previous;
   return (point, now = performance.now()) => {
@@ -32,6 +64,61 @@ function watchMovement(mode) {
       };
     }
     return false;
+  };
+}
+
+const movementPause = "Paused · Pointer moved";
+class Takeover extends Error {}
+
+function inputReason(driver, focused) {
+  if (driver.physicalClick?.()) return "Paused · Mouse click detected";
+  if (driver.typing()) return "Paused · Keyboard input detected";
+  if (focused) return "Paused · Input bar focused";
+}
+
+// Both executors use this gate before dispatch. Never sleep while holding
+// a button or modifier. An explicit takeover always preempts the grace period.
+function actionGuard({ mode, motion, point, taken, move, signal }) {
+  const smart = pointerMode(mode) === "smart";
+  return async function check(target, { strict = false, align = false } = {}) {
+    if (smart && (!motion?.origin || distance(motion.origin, target))) {
+      motion = smartMovement();
+      motion(target);
+    }
+    let corrected = false;
+    for (;;) {
+      signal?.throwIfAborted();
+      const current = await point();
+      signal?.throwIfAborted();
+      const reason = taken();
+      if (reason)
+        throw new Takeover(
+          typeof reason === "string" ? reason : "Paused · You took control",
+        );
+      if (!smart || strict) {
+        if (movedDuringAction(mode, target, current))
+          throw new Takeover(movementPause);
+        return current;
+      }
+      if (motion(current)) throw new Takeover(movementPause);
+      if (corrected) {
+        if (distance(target, current))
+          throw new Takeover("Paused · The pointer moved off target");
+        motion = smartMovement();
+        motion(target);
+        return current;
+      }
+      if (motion.pending) {
+        await delay(20, null, { signal });
+        continue;
+      }
+      if (!align || !distance(target, current)) return current;
+      // Wheel events and some platforms' clicks act at the physical pointer.
+      // Retry once, then verify the actual position before dispatch.
+      corrected = true;
+      await move(target);
+      await delay(15, null, { signal });
+    }
   };
 }
 
@@ -58,6 +145,10 @@ function windowsTyping(held) {
 }
 
 module.exports = {
+  Takeover,
+  inputReason,
+  movementPause,
+  actionGuard,
   pointerMode,
   movedDuringAction,
   watchMovement,

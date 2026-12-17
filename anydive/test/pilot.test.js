@@ -625,3 +625,71 @@ test("provisional speech holds an input, a transient releases it and barge-in ca
   await assert.rejects(second);
   assert.equal(f.ctx.events.length, 1);
 });
+
+test("Smart waits out a bump during inference and scrolls and clicks at the original target", async () => {
+  const ctx = env();
+  ctx.mode = "smart";
+  ctx.motion = require("../app/input-guard").watchMovement("smart");
+  ctx.motion(ctx.point());
+  ctx.driver.move({ x: 60, y: 20 });
+  ctx.events.length = 0;
+  ctx.motion(ctx.point());
+  const task = run("scroll 50\nclick", ctx);
+  await new Promise((resolve) => setTimeout(resolve, 35));
+  assert.deepEqual(ctx.events, []);
+  await task;
+  assert.deepEqual(ctx.events, [
+    ["move", 20, 20, false],
+    ["scroll", 50, 0],
+    ["click", 20, 20, "left", 1],
+  ]);
+});
+
+test("Smart corrects a bump after moving and clicks the model target only once", async () => {
+  const ctx = env();
+  ctx.mode = "smart";
+  const move = ctx.driver.move;
+  let bumped = false;
+  ctx.driver.move = (p, down) => {
+    move(p, down);
+    if (!bumped) {
+      bumped = true;
+      move({ x: p.x + 30, y: p.y }, false);
+    }
+  };
+  await run("click 230,200", ctx);
+  assert.deepEqual(ctx.point(), { x: 230, y: 200 });
+  assert.deepEqual(
+    ctx.events.filter((e) => e[0] === "click"),
+    [["click", 230, 200, "left", 1]],
+  );
+});
+
+test("Cancellation during Smart settling cannot resume an action", async () => {
+  const ctx = env(),
+    ac = new AbortController();
+  ctx.mode = "smart";
+  ctx.motion = require("../app/input-guard").watchMovement("smart");
+  ctx.motion({ x: 60, y: 20 });
+  const task = run("click\npress enter", ctx, ac);
+  setTimeout(() => ac.abort(), 25);
+  await assert.rejects(task, { name: "AbortError" });
+  assert.deepEqual(ctx.events, []);
+});
+
+test("Smart immediately releases a held drag or modifier on drift", async () => {
+  for (const [command, kind] of [
+    ["down\nmove 30,40\nup", "down"],
+    ["keydown shift\nmove 30,40\nkeyup shift", "shift"],
+  ]) {
+    const ctx = env();
+    ctx.mode = "smart";
+    const point = ctx.point;
+    ctx.point = () => (ctx.events.length ? { x: 30, y: 20 } : point());
+    await assert.rejects(run(command, ctx), /Pointer moved/);
+    assert.deepEqual(ctx.events, [
+      [kind, true],
+      [kind, false],
+    ]);
+  }
+});
