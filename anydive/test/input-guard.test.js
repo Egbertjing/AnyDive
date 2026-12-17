@@ -211,3 +211,23 @@ test("Smart never clicks through a failed pointer correction or overrides strict
   await assert.rejects(check(point(30), { strict: true }), Takeover);
   assert.equal(attempts, 1);
 });
+
+test("Smart settles after returning to the origin even with 0–2 px jitter", () => {
+  const moved = watchMovement("smart");
+  for (const [i, x] of [0, 20, 0, 2, 0, 2, 0, 2, 0, 2].entries()) {
+    assert.equal(moved(point(x), i * 50), false);
+    if (i === 6) assert.equal(moved.pending, true);
+    if (i >= 7) assert.equal(moved.pending, false);
+  }
+  assert.equal(moved(point(20), 500), false);
+  assert.equal(moved.pending, true);
+  assert.equal(moved(point(120), 510), true);
+});
+
+test("Small steps still accumulate into deliberate travel outside the jitter radius", () => {
+  const moved = watchMovement("smart");
+  moved(point(0), 0);
+  for (let i = 0; i < 30; i++)
+    assert.equal(moved(point(10 + i), 10 + i * 10), false);
+  assert.equal(moved(point(40), 310), true);
+});

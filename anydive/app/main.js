@@ -83,6 +83,8 @@ const {
   pointerMode,
   actionGuard,
   inputReason,
+  clickPause,
+  watchClicks,
   movementPause,
   watchMovement,
   alignWindowsPointer,
@@ -487,22 +489,23 @@ function finish(message) {
 const cursor = () =>
   driver.hypr ? driver.cursor() : screen.getCursorScreenPoint();
 const takeover = () => inputReason(driver, bar.isFocused());
-let monitor, waitingMotion;
+let monitor, waitingInput;
 function disarm() {
   clearInterval(monitor);
   monitor = null;
-  const motion = waitingMotion;
-  waitingMotion = null;
-  return motion;
+  const input = waitingInput;
+  waitingInput = null;
+  return input;
 }
 function arm() {
   disarm();
   const mode = pointerMode(config.pointerMode);
   const moved = watchMovement(mode);
-  if (mode === "smart") {
-    waitingMotion = moved;
-    if (!driver.hypr) moved(cursor());
-  }
+  // Carry the same click baseline into execution, even if the reply
+  // arrives before the first timer tick.
+  const clicks = watchClicks(driver);
+  waitingInput = { motion: mode === "smart" ? moved : undefined, clicks };
+  if (mode === "smart" && !driver.hypr) moved(cursor());
   const armed = performance.now();
   let reading = false;
   const id = (monitor = setInterval(
@@ -522,6 +525,7 @@ function arm() {
       if (bar.isDestroyed()) return disarm();
       // Keep the original first input check clear of the submit keystroke.
       const reason =
+        (clicks?.changed() && clickPause) ||
         (performance.now() - armed >= 40 && takeover()) ||
         (moved(current) && movementPause);
       if (reason) {
@@ -658,7 +662,7 @@ async function act(steps, localOnly = false, fromProvider = false, metrics) {
   }
 }
 async function execute(steps, localOnly, metrics) {
-  const motion = disarm();
+  const { motion, clicks = watchClicks(driver) } = disarm() ?? {};
   if (!localOnly) shortcuts.reset();
   const token = epoch;
   const bounds = driver.hypr ? await driver.monitor() : primary().bounds;
@@ -671,6 +675,7 @@ async function execute(steps, localOnly, metrics) {
   const inspect = actionGuard({
     mode,
     motion,
+    clicks,
     point: cursor,
     move,
     taken() {
@@ -679,7 +684,10 @@ async function execute(steps, localOnly, metrics) {
     },
   });
   const check = async (reviewed = false, align = false) => {
-    if (reviewed) last = await cursor();
+    if (reviewed) {
+      clicks?.acknowledge();
+      last = await cursor();
+    }
     return inspect(last, { align });
   };
   const wait = async (ms) => {
@@ -714,9 +722,10 @@ async function execute(steps, localOnly, metrics) {
       visionMode !== "off" &&
       (s.deletion || (a === "press" && destructive(s.text)))
     ) {
-      if (!(await approveDeletion(s.deletion || s.text)))
+      if (!(await approveDeletion(s.deletion || s.text, clicks?.acknowledge)))
         throw Error("Deletion cancelled");
-      await check(true);
+      last = await cursor();
+      await check();
     }
     const before = localOnly ? {} : await guard.before(s, check);
     if (token !== epoch) throw Error("Cancelled");
@@ -880,7 +889,7 @@ async function execute(steps, localOnly, metrics) {
   }
   return result;
 }
-async function approveDeletion(detail) {
+async function approveDeletion(detail, acknowledge) {
   const token = epoch;
   const { response } = await dialog.showMessageBox({
     type: "warning",
@@ -891,6 +900,7 @@ async function approveDeletion(detail) {
     cancelId: 0,
   });
   if (response !== 1 || token !== epoch) return false;
+  acknowledge?.();
   await release();
   await delay(100);
   return token === epoch;

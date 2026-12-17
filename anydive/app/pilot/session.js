@@ -98,11 +98,11 @@ class Pilot {
   candidate(probability) {
     this.holdUntil = probability >= 0.6 ? performance.now() + 120 : 0;
   }
-  controls(display, motion) {
+  controls(display, input) {
     const ctx = this.env.controls(display);
     return {
       ...ctx,
-      motion,
+      ...input,
       hesitating: () => performance.now() < this.holdUntil,
     };
   }
@@ -454,7 +454,7 @@ class Pilot {
                 .join("\n"),
           );
         }
-        const motion = env.disarm();
+        const inputWatch = env.disarm();
         const receipt = Object.assign(stream.receipt, {
           requested: steps.length,
           commands: call.input.slice(0, 1400),
@@ -466,7 +466,7 @@ class Pilot {
         try {
           await (env.execute || execute)(
             steps.slice(receipt.completed),
-            this.controls(cap.display, motion),
+            this.controls(cap.display, inputWatch),
             combined,
             receipt,
           );

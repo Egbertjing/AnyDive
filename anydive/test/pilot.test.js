@@ -693,3 +693,29 @@ test("Smart immediately releases a held drag or modifier on drift", async () => 
     ]);
   }
 });
+
+test("A click between Tab and the next check prevents Enter after the click lookback expires", async () => {
+  const ctx = env();
+  ctx.mode = "smart";
+  let clicks = 0;
+  ctx.driver.clickCount = () => clicks;
+  // The next check is 40 ms later, outside the 35 ms recent-click window.
+  ctx.driver.physicalClick = () => false;
+  ctx.driver.press = (key) => {
+    ctx.events.push(["key", key]);
+    if (key === "tab") {
+      clicks++;
+      ctx.driver.move({ x: 45, y: 20 }, false);
+    }
+  };
+  const receipt = { completed: 0 };
+  await assert.rejects(
+    run("press tab\npress enter", ctx, undefined, receipt),
+    /Mouse click detected/,
+  );
+  assert.equal(receipt.completed, 1);
+  assert.deepEqual(ctx.events, [
+    ["key", "tab"],
+    ["move", 45, 20, false],
+  ]);
+});

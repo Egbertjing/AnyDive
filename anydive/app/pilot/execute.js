@@ -1,5 +1,5 @@
 const { setTimeout: delay } = require("node:timers/promises");
-const { actionGuard } = require("../input-guard");
+const { actionGuard, watchClicks } = require("../input-guard");
 const marks = ["box", "label", "highlight", "arrow", "line", "circle", "clear"];
 function duration(distance, speed) {
   const time = { fast: 80, balanced: 160, deliberate: 300 }[speed] ?? 160;
@@ -29,7 +29,9 @@ async function execute(steps, ctx, signal, receipt) {
   let last = ctx.motion?.origin ?? point(),
     down = false;
   const held = new Set();
+  const clicks = ctx.clicks ?? watchClicks(driver);
   const inspect = actionGuard({
+    clicks,
     mode: ctx.mode,
     motion: ctx.motion,
     point,
@@ -90,7 +92,8 @@ async function execute(steps, ctx, signal, receipt) {
       const started = performance.now();
       if (s.deletion) {
         const prior = last;
-        if (!(await approve(s.deletion))) throw Error("Deletion cancelled");
+        if (!(await approve(s.deletion, clicks?.acknowledge)))
+          throw Error("Deletion cancelled");
         signal.throwIfAborted();
         last = point();
         await check();

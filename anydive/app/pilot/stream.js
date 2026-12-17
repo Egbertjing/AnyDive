@@ -72,10 +72,10 @@ class CommandStream {
         const { env, c } = pilot;
         const start = performance.now();
         try {
-          const motion = env.disarm();
+          const inputWatch = env.disarm();
           await (env.execute || execute)(
             [step],
-            pilot.controls(env.capture.display, motion),
+            pilot.controls(env.capture.display, inputWatch),
             signal,
             this.receipt,
           );

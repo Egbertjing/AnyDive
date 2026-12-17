@@ -23,17 +23,25 @@ function smartMovement() {
     }
     const offset = distance(sample.origin, point);
     if (offset >= 120) return true;
-    if (sample.pending && now - changed >= 225) sample.pending = false;
-    if (distance(previous, point) >= 2) {
+    if (sample.pending && now - changed >= 225) {
+      sample.pending = false;
+      started = undefined;
+    }
+    // Count the return once. Noise around the starting point must neither
+    // extend the quiet period nor join two separate bumps into a takeover.
+    if (offset <= limits.smart) {
+      if (previous !== sample.origin && sample.pending) changed = now;
+      previous = sample.origin;
+      started = undefined;
+      return false;
+    }
+    // Keep the last significant sample so slow, deliberate travel adds up.
+    if (distance(previous, point) > 2) {
       previous = point;
-      if (sample.pending || offset > limits.smart) {
-        if (!sample.pending) started = now;
-        sample.pending = true;
-        changed = now;
-        // Only fresh motion counts. A stationary pointer cannot trigger
-        // takeover just because a timer ran late.
-        if (now - started >= 300) return true;
-      }
+      started ??= now;
+      sample.pending = true;
+      changed = now;
+      if (now - started >= 300) return true;
     }
     return false;
   }
@@ -70,15 +78,28 @@ function watchMovement(mode) {
 const movementPause = "Paused · Pointer moved";
 class Takeover extends Error {}
 
+const clickPause = "Paused · Mouse click detected";
+
+function watchClicks(driver) {
+  if (!driver?.clickCount) return;
+  let initial = driver.clickCount();
+  return {
+    changed: () => driver.clickCount() !== initial,
+    acknowledge: () => {
+      initial = driver.clickCount();
+    },
+  };
+}
+
 function inputReason(driver, focused) {
-  if (driver.physicalClick?.()) return "Paused · Mouse click detected";
+  if (driver.physicalClick?.()) return clickPause;
   if (driver.typing()) return "Paused · Keyboard input detected";
   if (focused) return "Paused · Input bar focused";
 }
 
 // Both executors use this gate before dispatch. Never sleep while holding
 // a button or modifier. An explicit takeover always preempts the grace period.
-function actionGuard({ mode, motion, point, taken, move, signal }) {
+function actionGuard({ mode, motion, point, taken, move, signal, clicks }) {
   const smart = pointerMode(mode) === "smart";
   return async function check(target, { strict = false, align = false } = {}) {
     if (smart && (!motion?.origin || distance(motion.origin, target))) {
@@ -90,7 +111,7 @@ function actionGuard({ mode, motion, point, taken, move, signal }) {
       signal?.throwIfAborted();
       const current = await point();
       signal?.throwIfAborted();
-      const reason = taken();
+      const reason = taken() || (clicks?.changed() && clickPause);
       if (reason)
         throw new Takeover(
           typeof reason === "string" ? reason : "Paused · You took control",
@@ -147,6 +168,8 @@ function windowsTyping(held) {
 module.exports = {
   Takeover,
   inputReason,
+  clickPause,
+  watchClicks,
   movementPause,
   actionGuard,
   pointerMode,
