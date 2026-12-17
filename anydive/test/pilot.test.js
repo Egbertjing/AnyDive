@@ -5,6 +5,9 @@ const { parse } = require("../app/pilot/dsl");
 const { execute, location, duration } = require("../app/pilot/execute");
 const { Pilot, summary } = require("../app/pilot/session");
 const { Capture } = require("../app/pilot/capture");
+const { ChatTransport } = require("../app/windows/chat");
+const { PointerAlignmentError } = require("../app/input-guard");
+const { endpoint } = require("../app/local-services");
 const { OpenAIResponses } = require("../app/vercel");
 const bounds = { x: 0, y: 0, width: 1000, height: 1000 };
 function env() {
@@ -260,6 +263,257 @@ test("malformed, duplicate and interrupted tool calls cannot run twice", async (
   await preview.pilot.ask("task");
   assert.equal(preview.ctx.events.length, 0);
 });
+function chatFixture(...outputs) {
+  const f = setup([]);
+  const trace = [],
+    messages = [];
+  f.pilot.env.trace = (row) => trace.push(row);
+  f.pilot.env.capture.frame = async () => ({
+    images: ["frame-" + (messages.length + 1)],
+    meta: {},
+  });
+  f.pilot.wire = new ChatTransport(
+    endpoint("studio", {}),
+    "",
+    async (_, { body }) => {
+      messages.push(JSON.parse(body).messages);
+      if (!outputs.length) throw Error("Unexpected request");
+      return Response.json({
+        choices: [
+          { message: { content: outputs.shift() }, finish_reason: "stop" },
+        ],
+      });
+    },
+  );
+  return { ...f, trace, requests: messages };
+}
+test("Windows chat executes only the current screen's commands and replans from fresh pixels", async () => {
+  for (const [at, tail] of [
+    ["786,174", "observe 1000\nobserve 500\n无法确认搜索结果。"],
+    [
+      "815,199",
+      "observe 500\nclick 446,214\nobserve 500\nobserve 500\n未能确认结果。",
+    ],
+  ]) {
+    const first =
+      "click " + at + '\nhotkey ctrl+f\npaste "sample"\nobserve 500';
+    const f = chatFixture(first + "\n" + tail, 'done "verified"');
+    await f.pilot.ask("Find sample");
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.messages, ["verified"]);
+    assert.deepEqual(
+      f.ctx.events.filter(([name]) => name !== "move"),
+      [
+        ["click", ...at.split(",").map(Number), "left", 1],
+        ["key", "ctrl+f"],
+        ["type", "sample"],
+      ],
+    );
+    assert.deepEqual(
+      f.trace.map((t) => [t.state, t.completed]),
+      [
+        ["running", 0],
+        ["executed", 4],
+        ["answer", 0],
+      ],
+    );
+    assert.equal(f.trace[1].discarded, tail);
+    assert.equal(f.trace[1].commands, first);
+    assert.equal(f.requests.length, 2);
+    assert.equal(f.requests[1].at(-1).content.at(-1).image_url.url, "frame-2");
+    const receipt = JSON.parse(f.requests[1][1].content).history.at(-1);
+    assert.equal(receipt.commands, first);
+    assert.equal(receipt.completed, 4);
+    assert(!JSON.stringify(f.requests[1]).includes("446,214"));
+    assert(!JSON.stringify(f.pilot.log).includes("确认"));
+  }
+});
+test("Windows chat preserves preview, batch limits and input validation across screen checks", async () => {
+  for (const invalid of [
+    "click 1,2\nobserve 100\nclick 1001,0",
+    "click 1,2\nobserve 100\nunknown",
+    'click 1,2\ninspect\npaste "sudo ls"',
+    "click 1,2\nobserve 10\nkeydown ctrl",
+    "down\ninspect\nup",
+    'delete "file"\nobserve\nclick 1,1',
+    'click 1,2\ndone "sent"',
+    "click 1,2\n" + "observe\n".repeat(16),
+  ]) {
+    const f = chatFixture(invalid, invalid);
+    await f.pilot.ask("test");
+    assert.deepEqual(f.ctx.events, []);
+    assert.equal(f.trace.at(-1).state, "rejected");
+  }
+  const f = chatFixture("click 25,90\ninspect\nclick 2,5\nobserve");
+  f.pilot.env.preview = () => true;
+  await f.pilot.ask("test");
+  assert.deepEqual(f.ctx.events, []);
+  assert.equal(f.trace[0].state, "preview");
+  assert.equal(f.trace[0].discarded, "click 2,5\nobserve");
+});
+test("trace preserves rejected line 3, correction and actual execution separately", async () => {
+  const bad = 'click 5,5\ntype "hello"\ndone "sent"';
+  const f = setup([
+    batch(1, bad),
+    batch(2, "click 5,5"),
+    batch(3, 'done "checked"'),
+  ]);
+  const trace = [];
+  f.pilot.env.trace = (row) => trace.push(row);
+  await f.pilot.ask("test");
+  assert.equal(trace[0].line, 3);
+  assert.equal(trace[0].commands, bad);
+  assert.match(trace[0].detail, /done alone/);
+  assert.match(f.requests[1][1][0].content, /done alone/);
+  assert.deepEqual(
+    trace.map((r) => [r.state, r.completed]),
+    [
+      ["retry", 0],
+      ["running", 0],
+      ["executed", 1],
+      ["answer", 0],
+    ],
+  );
+  assert.equal(trace.at(-1).commands, 'done "checked"');
+  assert.deepEqual(
+    f.ctx.events.map((e) => e[0]),
+    ["move", "click"],
+  );
+  assert(!JSON.stringify(trace).includes("base64"));
+});
+test("without the Windows policy a second invalid batch still sends no input", async () => {
+  const bad = "click 5,5\npress enter\ntype hello";
+  const f = setup([batch(1, bad), batch(2, bad)]);
+  const trace = [];
+  f.pilot.env.trace = (row) => trace.push(row);
+  f.pilot.c.translate = (text, values) =>
+    require("../app/i18n").translate("zh-Hans", text, values);
+  await f.pilot.ask("test");
+  assert.deepEqual(
+    trace.map((r) => r.state),
+    ["retry", "rejected"],
+  );
+  assert.equal(trace[1].line, 3);
+  assert.match(f.errors[0], /第 3 行.*双引号/);
+  assert.deepEqual(f.ctx.events, []);
+});
+test("Windows replans from fresh frames after two format errors and a missed click", async () => {
+  const f = chatFixture(
+    "press tab",
+    "click 534,400\npaste sample",
+    "click 534,400\ntype sample",
+    'click 534,400\npaste "unverified"',
+    'click 540,410\npaste "sample"',
+    'done "verified"',
+  );
+  f.pilot.env.correctionLimit = 3;
+  let fences = 0;
+  f.pilot.env.capture.fence = () => fences++;
+  const click = f.ctx.driver.click;
+  f.ctx.driver.click = () => {
+    f.ctx.driver.click = click;
+    throw new PointerAlignmentError();
+  };
+  await f.pilot.ask("test");
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.messages, ["verified"]);
+  assert.equal(fences, 5);
+  assert.equal(f.pilot.progress, 3);
+  assert.deepEqual(
+    f.requests.map((r) => r.at(-1).content.at(-1).image_url.url),
+    Array.from({ length: 6 }, (_, i) => "frame-" + (i + 1)),
+  );
+  const miss = JSON.parse(f.requests[4][1].content).history.at(-1);
+  assert.match(miss.error, /before the click/);
+  assert.equal(miss.completed, 0);
+  assert.equal(miss.remaining, 2);
+  assert.equal(miss.interrupted, true);
+  assert.deepEqual(
+    f.ctx.events.filter(([event]) => event !== "move"),
+    [
+      ["key", "tab"],
+      ["click", 540, 410, "left", 1],
+      ["type", "sample"],
+    ],
+  );
+  assert.deepEqual(
+    f.trace
+      .filter((t) => t.state !== "running")
+      .map((t) => [t.state, t.completed]),
+    [
+      ["executed", 1],
+      ["retry", 0],
+      ["retry", 0],
+      ["replan", 0],
+      ["executed", 2],
+      ["answer", 0],
+    ],
+  );
+});
+test("persistent pre-click misses pause after three corrections and retain progress for resume", async () => {
+  const f = setup([
+    batch(0, "press tab"),
+    ...Array.from({ length: 4 }, (_, i) => batch(i + 1, "click\npress enter")),
+    batch(5, 'done "verified"'),
+  ]);
+  f.pilot.env.correctionLimit = 3;
+  f.ctx.driver.click = () => {
+    throw new PointerAlignmentError();
+  };
+  await f.pilot.ask("test");
+  assert.equal(f.requests.length, 5);
+  assert.match(
+    JSON.parse(f.requests[2][0][0].output).error,
+    /before the click/,
+  );
+  assert.match(f.messages[0], /Paused.*pointer/);
+  assert(f.pilot.pending);
+  assert.equal(f.pilot.progress, 1);
+  await f.pilot.ask("继续");
+  assert.equal(f.messages.at(-1), "verified");
+  assert.deepEqual(f.ctx.events, [["key", "tab"]]);
+  assert.deepEqual(f.errors, []);
+});
+test("a partial batch, deletion, takeover, lost window and unsafe input never trigger replanning", async () => {
+  for (const [commands, error] of [
+    ["press tab\nclick\npress enter", new PointerAlignmentError()],
+    ['delete "item"\nclick', new PointerAlignmentError()],
+    ["click", Error("Paused · You took control")],
+    ["click", Error("Selected window changed. Select it again.")],
+    ['type "sudo ls"'],
+  ]) {
+    const f = setup([batch(1, commands), batch(2, "press enter")]);
+    f.pilot.env.correctionLimit = 3;
+    f.ctx.driver.click = () => {
+      throw error;
+    };
+    await f.pilot.ask("test");
+    assert.equal(f.requests.length, 1);
+    assert(!f.ctx.events.some(([, key]) => key === "enter"));
+    if (commands.startsWith("press")) {
+      assert(f.pilot.pending);
+      assert.equal(f.pilot.progress, 1);
+      assert.deepEqual(f.ctx.events, [["key", "tab"]]);
+    }
+  }
+});
+test("a streamed prefix has an accurate partial receipt on a malformed suffix", async () => {
+  const f = setup([]);
+  const trace = [];
+  f.pilot.env.trace = (row) => trace.push(row);
+  f.pilot.wire.send = async (...args) => {
+    const stream = args.at(-1);
+    stream.feed("id1", "clear\nclick\nunknown");
+    await stream.queue;
+    return batch(1, "clear\nclick\nunknown");
+  };
+  await f.pilot.ask("test");
+  assert.deepEqual(f.ctx.events, [["clear"]]);
+  assert.equal(trace.length, 1);
+  assert.equal(trace[0].state, "interrupted");
+  assert.equal(trace[0].completed, 1);
+  assert.equal(trace[0].line, 3);
+});
 test("user update supersedes an old decision, preserves goal and ignores late input", async () => {
   const f = setup([batch(2, 'done "updated"')]);
   const deferred = Promise.withResolvers(),
@@ -469,8 +723,13 @@ test("partial text receipt on barge-in, local status, resume and cancel preserve
     batch(2, 'done "ok"'),
   ]);
   ctx.driver.type = () => queueMicrotask(() => pilot.pause());
+  const trace = [];
+  pilot.env.trace = (row) => trace.push(row);
   await pilot.ask("original");
   assert.equal(pilot.log[0].partialCharacters, 60);
+  assert.equal(trace.at(-1).state, "interrupted");
+  assert.equal(trace.at(-1).partial, 60);
+  assert.equal(trace.at(-1).completed, 0);
   assert.deepEqual(ctx.events, []);
   await pilot.ask("暂停。");
   await pilot.ask("进度如何？");

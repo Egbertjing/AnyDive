@@ -85,6 +85,21 @@ test("local onset interrupts without network, PCM pre-roll, provisional captions
   ws.complete("a", "again");
   assert.deepEqual(events, ["pause", "caption go", "final go home"]);
 });
+test("exhausted Realtime credits stop the session without showing provider details", (t) => {
+  const { ws, events, sockets, d } = fixture(t, "gpt-realtime-2.1", true);
+  ws.reply("error", {
+    error: {
+      type: "insufficient_quota",
+      code: "credit_balance_exhausted",
+      message: "private billing details",
+    },
+  });
+  assert(d.closed);
+  assert.equal(sockets.length, 1);
+  assert.deepEqual(events, [
+    "error OpenAI API credits are exhausted. Check billing for your Realtime key.",
+  ]);
+});
 test("out-of-order finals are retained, merged in order and delivered once", (t) => {
   const { ws, events, talk, quiet, sockets } = fixture(t);
   ws.start();
@@ -399,6 +414,22 @@ test("adaptive silence, backpressure and late events never duplicate a submitted
     1,
   );
 });
+test("Windows narration keeps model output out of the command line", () => {
+  let args, input;
+  const n = new (require("../app/narrator").Narrator)((path, argv, options) => {
+    assert.match(path, /powershell\.exe$/i);
+    assert(options.windowsHide);
+    args = argv;
+    const child = new EventEmitter();
+    child.stdin = new EventEmitter();
+    child.stdin.end = (t) => (input = t);
+    return child;
+  }, "win32");
+  n.say("你好 ' \" & test");
+  assert.equal(input, "你好 ' \" & test");
+  assert(!args.join(" ").includes("你好"));
+});
+
 test("local narration is opt-in, uses stdin and later interruptions release the current process", () => {
   const { Narrator } = require("../app/narrator");
   const children = [];

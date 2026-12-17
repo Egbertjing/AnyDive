@@ -4,6 +4,7 @@ const defaultPrompt = input.placeholder;
 let commandDone;
 function applyLanguage(settings) {
   showMode(settings.dryRun);
+  if (settings.platform === "win32") windowsBar.init();
   const entry = settings.languages.find((l) => l.id === settings.language);
   commandDone = entry?.status?.done;
   input.lang = $("answer").lang = entry?.id || "";
@@ -30,7 +31,7 @@ function resizeBar() {
     panel.offsetHeight +
     parseFloat(style.marginTop) +
     parseFloat(style.marginBottom);
-  anydive.send("resize", height, !$("settings").hidden);
+  anydive.send("resize", height, !$("settings").hidden, panel.dataset.mode);
 }
 new ResizeObserver(resizeBar).observe(panel);
 
@@ -44,22 +45,24 @@ function refresh() {
   const text = !!input.value.trim();
   const textOnly = prefs?.provider === "deepseek";
   const vision = $("vision");
-  vision.hidden = !prefs?.visionProvider;
-  vision.disabled = busy;
-  vision.setAttribute("aria-pressed", String(!!prefs?.visionEnabled));
-  vision.textContent = tr(
-    prefs?.autoInput
-      ? "Auto vision"
-      : prefs?.visionEnabled
-        ? "Vision on"
-        : "Vision",
-  );
-  vision.title = tr(
-    prefs?.visionEnabled
-      ? "Turn off screen sharing"
-      : "Share the main display with {provider}?",
-    { provider: prefs?.visionProvider },
-  );
+  if (vision) {
+    vision.hidden = !prefs?.visionProvider;
+    vision.disabled = busy;
+    vision.setAttribute("aria-pressed", String(!!prefs?.visionEnabled));
+    vision.textContent = tr(
+      prefs?.autoInput
+        ? "Auto vision"
+        : prefs?.visionEnabled
+          ? "Vision on"
+          : "Vision",
+    );
+    vision.title = tr(
+      prefs?.visionEnabled
+        ? "Turn off screen sharing"
+        : "Share the main display with {provider}?",
+      { provider: prefs?.visionProvider },
+    );
+  }
   $("go").disabled = textOnly && !text;
   $("go").classList.toggle("text", text || textOnly);
   $("go").classList.toggle("voice", voice);
@@ -79,6 +82,7 @@ function refresh() {
       ? tr("Working")
       : "";
   $("identity").classList.toggle("listening", voice);
+  if (prefs?.platform === "win32") windowsBar.update();
   syncResponse();
 }
 function status(text) {
@@ -90,6 +94,7 @@ function status(text) {
         ? tr(text)
         : text;
   syncResponse();
+  if (prefs?.platform === "win32") windowsBar.status(text);
   $("answer").scrollTop = $("answer").scrollHeight;
 }
 function fail(e) {
@@ -106,7 +111,10 @@ input.oninput = (event) => {
   )
     anydive.send("warm");
 };
-$("dismiss").onclick = () => status("");
+$("dismiss").onclick = () => {
+  status("");
+  if (prefs?.platform === "win32") traceView.clear();
+};
 function release() {
   version++;
   if (recorder?.state === "recording") recorder.stop();
@@ -304,6 +312,13 @@ anydive.on("ui", async (name, data) => {
       break;
     case "status":
       status(data);
+      break;
+    case "trace":
+      if (data) traceView.add(data);
+      else traceView.clear();
+      break;
+    case "action":
+      windowsBar.action(data);
       break;
     case "busy":
       busy = data;

@@ -84,7 +84,13 @@ function appendTool(call, part) {
   if (part.extra_content != null) call.extra_content = part.extra_content;
 }
 
-async function readMessage(response, signal, onText, label = "the model") {
+async function readMessage(
+  response,
+  signal,
+  onText,
+  label = "the model",
+  onUsage,
+) {
   const type = response.headers?.get?.("content-type") ?? "";
   if (!/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
     signal?.throwIfAborted();
@@ -116,6 +122,7 @@ async function readMessage(response, signal, onText, label = "the model") {
       (message.tool_calls != null && !Array.isArray(message.tool_calls))
     )
       invalid();
+    onUsage?.(result.usage);
     return message;
   }
 
@@ -126,6 +133,7 @@ async function readMessage(response, signal, onText, label = "the model") {
     if (chunk?.error != null || chunk?.type === "error")
       throw Error("The model stream failed.");
     if (!Array.isArray(chunk?.choices)) invalid();
+    if (chunk.usage) onUsage?.(chunk.usage);
     if (!chunk.choices.length) continue;
     if (chunk.id != null) {
       generation ??= chunk.id;

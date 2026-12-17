@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+    />
+    <title>Test workspace</title>
+    <style>
+      body {
+        font: 18px system-ui;
+        margin: 10vh 10vw;
+      }
+      button,
+      textarea {
+        font: inherit;
+        margin: 1em;
+        padding: 0.8em;
+      }
+      [aria-current] {
+        background: lightblue;
+      }
+      .scroller {
+        height: 35vh;
+        overflow: auto;
+        border: 1px solid;
+      }
+      .scroller p {
+        margin-top: 60vh;
+      }
+      textarea {
+        display: block;
+        width: 75%;
+        height: 20vh;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <button data-page="work">Work</button>
+      <button data-page="risks">Review</button>
+    </nav>
+    <section id="overview">Overview</section>
+    <section hidden id="work">
+      <div class="scroller">
+        Notes
+        <p>End of notes</p>
+      </div>
+    </section>
+    <section hidden id="risks">
+      <button class="primary" data-page="handoff">Write a note</button>
+    </section>
+    <section hidden id="handoff">
+      <textarea id="editor" aria-label="Note"></textarea>
+      <button id="save" disabled>Save</button>
+      <output id="receipt"></output>
+    </section>
+    <script src="workspace-view.js"></script>
+  </body>
+</html>

@@ -1,0 +1,557 @@
+// Run against the isolated sample only. Use no saved keys, global screen images or network requests.
+const {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  nativeImage,
+  screen,
+} = require("electron");
+const { endpoint } = require("../app/local-services");
+const base = endpoint("studio", {});
+const assert = require("node:assert/strict");
+const { setTimeout: wait } = require("node:timers/promises");
+const path = require("node:path"),
+  fs = require("node:fs");
+if (process.platform !== "win32") throw Error("Windows only");
+const root = fs.mkdtempSync(
+  path.join(app.getPath("temp"), "anydive-windows-test-"),
+);
+app.setPath("userData", root);
+app.setPath("temp", root);
+for (const name of Object.keys(process.env))
+  if (name.endsWith("API_KEY")) delete process.env[name];
+const out = path.resolve(".build", "windows-check");
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(
+  path.join(root, "preferences.json"),
+  JSON.stringify({
+    provider: "custom",
+    models: { custom: "Fixture model" },
+    customBaseUrl: base,
+    language: "auto",
+    onboarded: true,
+    dryRun: true,
+    autoVisionProvider: null,
+  }),
+);
+let bar, workspace;
+const find = (name) =>
+  BrowserWindow.getAllWindows().find((w) =>
+    w.webContents.getURL().endsWith(name + ".html"),
+  );
+const run = (code, win = bar) => win.webContents.executeJavaScript(code);
+async function until(test) {
+  for (let i = 0; i < 160; i++) {
+    if (await test()) return;
+    await wait(30);
+  }
+  throw Error(
+    "Timed out: " + test + " " + (await run('$("answer").textContent')),
+  );
+}
+async function snapshot(win, file) {
+  await wait(100);
+  const shot = await win.webContents.capturePage();
+  assert(!shot.isEmpty());
+  fs.writeFileSync(path.join(out, file + ".png"), shot.toPNG());
+}
+const handoff = "Sample handoff. 交接完成。";
+const simulateMiss = !process.argv.includes("--native");
+let calls = 0,
+  preview = true,
+  failure,
+  progressSeen = false;
+async function point(selector) {
+  return run(
+    `(()=>{const rect=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return {x:Math.round(1000*(rect.left+rect.width/2)/innerWidth),y:Math.round(1000*(rect.top+rect.height/2)/innerHeight)};})()`,
+    workspace,
+  );
+}
+let desktopFrames = 0,
+  desktopRequests = 0;
+let desktopTest = false,
+  invalidBatch = false;
+// Return synthetic desktop pixels. Once a window is selected, reject any display capture.
+desktopCapturer.getSources = async ({ types, thumbnailSize }) => {
+  if (types.includes("screen")) {
+    desktopFrames++;
+    assert(desktopTest && !workspace);
+    const thumbnail = nativeImage.createFromBitmap(
+      Buffer.alloc(64 * 64 * 4, 255),
+      { width: 64, height: 64 },
+    );
+    return [{ display_id: String(screen.getPrimaryDisplay().id), thumbnail }];
+  }
+  assert.deepEqual(types, ["window"]);
+  if (!workspace || workspace.isDestroyed()) return [];
+  const handle = workspace.getNativeWindowHandle().readUInt32LE();
+  const thumbnail = thumbnailSize.width
+    ? (await workspace.webContents.capturePage()).resize(thumbnailSize)
+    : undefined;
+  return [{ id: `window:${handle}:0`, name: "Test workspace", thumbnail }];
+};
+const { WindowScope } = require("../app/windows/scope");
+const list = WindowScope.prototype.list;
+WindowScope.prototype.list = function () {
+  const handle = workspace.getNativeWindowHandle().readUInt32LE();
+  this.api.pid = (id) =>
+    id === handle && !workspace.isDestroyed() ? process.pid + 1 : 0;
+  this.api.bounds = () =>
+    screen.dipToScreenRect(workspace, workspace.getContentBounds());
+  return list.call(this);
+};
+global.fetch = async (url, options) => {
+  if (url === endpoint("whisper") + "/health")
+    return new Response(null, { status: 503 });
+  try {
+    assert.equal(url, base + "/chat/completions");
+    const request = JSON.parse(options.body),
+      content = request.messages.at(-1).content;
+    const frame = nativeImage.createFromDataURL(content.at(-1).image_url.url);
+    assert(!frame.isEmpty());
+    const { width, height } = frame.getSize();
+    if (desktopTest) {
+      desktopRequests++;
+      assert.equal(width, 64);
+      assert.equal(height, 64);
+      assert(!options.headers.Authorization);
+      // A synchronous reply would finish before the first takeover check.
+      await wait(180);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: invalidBatch
+                ? 'click 120,320\ntype "hello"\ndone "submitted"'
+                : 'done "Desktop seen"',
+              role: "assistant",
+            },
+            finish_reason: "stop",
+          },
+        ],
+      });
+    }
+    const b = workspace.getContentBounds();
+    assert(Math.abs(width / height - b.width / b.height) < 0.01);
+    assert(!options.headers.Authorization);
+    // Keep the fixture on the overview until a verified click arrives.
+    const index = preview ? 0 : Math.max(0, calls++ - Number(simulateMiss));
+    if (simulateMiss && calls === 2) {
+      const miss = JSON.parse(request.messages[1].content).history.at(-1);
+      assert.equal(miss.completed, 0);
+      assert.equal(miss.remaining, 1);
+      assert.match(miss.error, /before the click/);
+      assert(
+        await run(
+          '$("traceRows").querySelector("[data-state=replan]").innerText.includes("Replanning")',
+        ),
+      );
+    }
+    const tab = await run(
+      'document.querySelector("section:not([hidden])").id',
+      workspace,
+    );
+    assert.equal(
+      tab,
+      ["overview", "work", "work", "risks", "handoff", "handoff", "handoff"][
+        index
+      ],
+    );
+    if (!preview && index === 1) {
+      await until(() =>
+        run(
+          'panel.dataset.mode==="activity" && !$("stop").hidden && $("traceLive").offsetHeight && $("traceLive").innerText.includes("1 action")',
+        ),
+      );
+      await snapshot(bar, "activity");
+      await snapshot(workspace, "workstreams");
+      const overlay = find("overlay");
+      progressSeen = await run('!!document.querySelector("#pointer")', overlay);
+    }
+    if (!preview && index === 3) await snapshot(workspace, "risks");
+    const click = async (selector) => ({
+      action: "click",
+      ...(await point(selector)),
+    });
+    const steps = await [
+      () => click('nav [data-page="work"]'),
+      async () => [
+        { action: "move", ...(await point("#work .scroller")) },
+        { action: "scroll", dy: 480 },
+      ],
+      () => click('nav [data-page="risks"]'),
+      () => click("#risks button.primary"),
+      async () => [await click("#editor"), { action: "type", text: handoff }],
+      () => click("#save"),
+      () => null,
+    ][index]();
+    if (index === 5)
+      assert.equal(await run("editor.value", workspace), handoff);
+    if (index === 6)
+      await until(() =>
+        run('receipt.textContent.includes("verified")', workspace),
+      );
+    assert.match(request.messages[0].content, /You operate Windows by sight/);
+    let contentText = steps
+      ? [steps]
+          .flat()
+          .map((s) => {
+            if (s.action === "type") return "type " + JSON.stringify(s.text);
+            if (s.action === "scroll") return "scroll " + -s.dy;
+            return s.action + " " + s.x + "," + s.y;
+          })
+          .join("\n")
+      : 'done "Handoff verified"';
+    if (index === 4)
+      contentText +=
+        "\nobserve 100\nobserve 500\nclick 999,999\nobserve 100\nVerification pending.";
+    if (index === 5) {
+      const history = JSON.parse(request.messages[1].content).history;
+      assert.equal(history.at(-1).completed, 3);
+      assert(!JSON.stringify(history).includes("999,999"));
+    }
+    return Response.json({
+      choices: [
+        {
+          message: { content: contentText, role: "assistant" },
+          finish_reason: "stop",
+        },
+      ],
+    });
+  } catch (e) {
+    failure = e;
+    throw e;
+  }
+};
+// CI and background Windows sessions cannot take foreground from an unrelated app.
+// Exercise the real Chromium controls on the test page without sending OS-wide input.
+if (simulateMiss) {
+  const driver = require("../app/native");
+  const activate = WindowScope.prototype.activate;
+  let cursor = { x: 5, y: 5 };
+  const local = () => {
+    const b = workspace.getContentBounds();
+    return { x: cursor.x - b.x, y: cursor.y - b.y };
+  };
+  WindowScope.prototype.activate = function () {
+    assert.equal(this.target.name, "Test workspace");
+    const handle = this.target.handle;
+    this.api.active = () => handle;
+    this.api.at = () => handle;
+    if (!workspace.isDestroyed()) workspace.focus();
+    return activate.call(this);
+  };
+  app.whenReady().then(() => {
+    screen.getCursorScreenPoint = () => cursor;
+  });
+  let physical;
+  driver.cursorPosition = () => {
+    const p = physical ?? screen.dipToScreenPoint(cursor);
+    return calls === 1 ? { x: p.x + 1, y: p.y } : p;
+  };
+  driver.move = (p) => {
+    physical = p;
+    const { x, y } = screen.screenToDipPoint(p);
+    cursor = { x: Math.round(x), y: Math.round(y) };
+  };
+  driver.click = () => {
+    for (const type of ["mouseDown", "mouseUp"])
+      workspace.webContents.sendInputEvent({
+        type,
+        ...local(),
+        button: "left",
+        clickCount: 1,
+      });
+  };
+  driver.scroll = (dy) =>
+    workspace.webContents.sendInputEvent({
+      type: "mouseWheel",
+      ...local(),
+      deltaY: -dy,
+      deltaX: 0,
+    });
+  driver.type = (text) => workspace.webContents.insertText(text);
+  driver.typing = driver.physicalClick = () => false;
+}
+require("../app/main");
+app
+  .whenReady()
+  .then(async () => {
+    await until(() => (bar = find("bar")));
+    await until(
+      () => bar.isVisible() && run('panel.dataset.mode==="composer"'),
+    );
+    assert(await run('prefs.visionEnabled && prefs.autoInput && !$("vision")'));
+    assert.equal(desktopFrames, 0);
+    await run("openSettings()");
+    assert(
+      await run(`prefs.locale === "en" && document.documentElement.lang === "en" &&
+      $("interfaceLanguage").value === "en" && $("interfaceLanguage").options.length === 2 &&
+      !$("customBase").hidden && !$("model").hidden && !$("key").disabled && $("cloudVoice").hidden`),
+    );
+    assert(
+      await run(
+        '$("baseHint").textContent.includes("OpenAI API · Realtime") && $("modelLabel").textContent==="Vision model" && usesWhisper()',
+      ),
+    );
+    await run('$("provider").value="api";loadProvider()');
+    assert(
+      await run(
+        '$("customBase").hidden && !$("api").hidden && $("key").type==="password"',
+      ),
+    );
+    await run(`$("modelList").value="custom";$("modelList").onchange();
+      $("model").value="fixture-realtime"; $("key").value=crypto.randomUUID();
+      $("interfaceLanguage").value="zh-Hans"; save(false)`);
+    assert(
+      await run(`$("settings").hidden && prefs.locale==="zh-Hans" &&
+      prefs.models.api==="fixture-realtime" && prefs.credentials.api.saved &&
+      !$("key").value && !voice`),
+    );
+    await run("openSettings()");
+    assert(
+      await run(
+        'modelId()==="fixture-realtime" && !$("key").value && !$("remove").hidden',
+      ),
+    );
+    await run(
+      '$("remove").click();$("interfaceLanguage").value="en";save(false)',
+    );
+    assert(await run('!prefs.credentials.api.saved && prefs.locale==="en"'));
+    await run("openSettings()");
+    await run('$("provider").value="custom";loadProvider()');
+    await run(`$("baseUrl").value+="/test";$("baseUrl").oninput();
+      $("model").value="fixture-vision";$("key").value=crypto.randomUUID();save(false)`);
+    assert(
+      await run(
+        'prefs.credentials.custom.saved && prefs.models.custom==="fixture-vision"',
+      ),
+    );
+    await run("openSettings()");
+    assert(
+      await run(
+        '!$("key").value && !$("remove").hidden && $("cloudVoice").hidden',
+      ),
+    );
+    await run(
+      `$("baseUrl").value=$("baseUrl").value.slice(0,-5);$("baseUrl").oninput();save(false)`,
+    );
+    assert(
+      await run(
+        "!prefs.credentials.custom.saved && !prefs.autoListen && prefs.visionEnabled && prefs.autoInput",
+      ),
+    );
+    console.log(
+      "Default English, language selection, custom models, saved keys and origin changes passed.",
+    );
+    await run('$("apps").onclick()');
+    await until(() =>
+      run('!$("windowsList").hidden && $("windowsChoices").children.length>0'),
+    );
+    await run('$("findWindow").value="notepad";$("findWindow").oninput()');
+    await run(
+      '[...$("windowsChoices").children].find(x=>x.textContent.toLowerCase()==="notepad").click()',
+    );
+    assert.match(await run("input.value"), /^open notepad$/i);
+    await run('$("runTask").click()');
+    await until(() =>
+      run('!busy && $("answer").textContent.toLowerCase().includes("notepad")'),
+    );
+    assert.equal(calls, 0);
+    assert.equal(desktopFrames, 0);
+    desktopTest = true;
+    bar.focus();
+    await run(
+      'input.value="Describe the desktop";refresh();$("runTask").click()',
+    );
+    await until(() =>
+      run('!busy && $("answer").textContent.includes("Desktop seen")'),
+    );
+    assert.equal(desktopRequests, 1);
+    assert.equal(desktopFrames, 1);
+    assert(
+      await run(
+        '!$("trace").hidden && !$("trace").open && $("traceRows").children.length===1',
+      ),
+    );
+    if (!process.argv.includes("--native")) {
+      const driver = require("../app/native");
+      const { typing, focus } = driver;
+      const blur = bar.blur;
+      try {
+        // Reproduce a stale Electron focus flag after Windows focus transfer.
+        bar.blur = driver.focus = () => {};
+        bar.focus();
+        await until(() => bar.isFocused());
+        await run(
+          '$("dismiss").click();input.focus();input.value="Describe again";refresh()',
+        );
+        driver.typing = () => true;
+        const enter = (type) =>
+          bar.webContents.sendInputEvent({
+            type,
+            keyCode: type === "char" ? "\r" : "Return",
+          });
+        enter("keyDown");
+        enter("char");
+        await wait(125);
+        assert.equal(desktopFrames, 1, "Submit waited for Enter release");
+        driver.typing = typing;
+        enter("keyUp");
+        await until(() =>
+          run('!busy && $("answer").textContent==="Desktop seen"'),
+        );
+        assert.equal(desktopRequests, 2);
+        assert.equal(desktopFrames, 2);
+        assert(!bar.isFocused() && bar.isVisible());
+        await run('input.value="One more";refresh();$("runTask").click()');
+        await until(() => desktopRequests === 3);
+        driver.typing = () => true;
+        await until(() =>
+          run('!busy && $("answer").textContent==="Paused · You took control"'),
+        );
+        driver.typing = typing;
+        await wait(200);
+        assert(
+          await run('$("answer").textContent==="Paused · You took control"'),
+        );
+        console.log("Enter release, stale focus and actual takeover passed.");
+      } finally {
+        driver.typing = typing;
+        driver.focus = focus;
+        bar.blur = blur;
+      }
+    }
+    console.log(
+      "Desktop requests included a frame without toggling Vision. No idle or app-launch capture.",
+    );
+    await run('$("dismiss").click()');
+    await until(() =>
+      run(
+        'input.placeholder==="Ask AnyDive…" && $("scope").innerText.includes("Entire desktop") && !$("identity").offsetHeight && !$("activeModel").textContent && $("scope").getBoundingClientRect().top === $("runTask").getBoundingClientRect().top',
+      ),
+    );
+    await snapshot(bar, "default");
+    await run('$("expand").click()');
+    await until(() => run('innerWidth===360 && !$("identity").offsetHeight'));
+    await snapshot(bar, "compact");
+    await run('$("expand").click()');
+    await until(() => run("innerWidth===720"));
+    await run("openSettings()");
+    await run('$("interfaceLanguage").value="zh-Hans";save(false)');
+    await until(() =>
+      run(
+        '$("scope").innerText.includes("整个桌面") && $("apps").innerText==="应用" && $("runTask").innerText==="运行"',
+      ),
+    );
+    await snapshot(bar, "zh-Hans");
+    invalidBatch = true;
+    const beforeRetry = desktopRequests;
+    await run('input.value="Check the command";refresh();$("runTask").click()');
+    await until(() =>
+      run('!busy && $("answer").textContent.includes("第 3 行")'),
+    );
+    assert.equal(desktopRequests, beforeRetry + 4);
+    await run('$("trace").querySelector("summary").click()');
+    await until(() =>
+      run(
+        '$("trace").open && $("traceRows").getBoundingClientRect().bottom <= innerHeight',
+      ),
+    );
+    assert(
+      await run(
+        '$("traceSummary").textContent.includes("已执行 0 步") && $("traceRows").children.length===4 && [...$("traceRows").querySelectorAll(".invalid")].every(el=>el.dataset.number==="3") && $("traceRows").querySelectorAll(".invalid").length===4 && $("traceRows").innerText.includes("单独发送 done")',
+      ),
+    );
+    await snapshot(bar, "trace-error");
+    await run('$("dismiss").click()');
+    assert(await run('$("trace").hidden && !$("traceRows").childElementCount'));
+    desktopTest = invalidBatch = false;
+    const initialFrames = desktopFrames;
+    await run("openSettings()");
+    await run('$("interfaceLanguage").value="en";save(false)');
+    console.log(
+      "Installed app picker, local preview, localized trace, retry and line highlighting passed.",
+    );
+    workspace = await require("./fixtures/workspace").openTestWindow();
+    bar.show();
+    await run('$("scope").onclick()');
+    await until(() => run('$("windowsChoices").children.length===2'));
+    await run('$("windowsChoices").lastElementChild.click()');
+    await until(() => run('$("scope").innerText.includes("Test workspace")'));
+    assert(await run('prefs.visionEnabled && prefs.autoInput && !$("vision")'));
+    assert(
+      await run(
+        'anydive.invoke("settings").then(p=>p.visionEnabled && !!p.selectedWindow)',
+      ),
+    );
+    await run('input.value="Test handoff";refresh()');
+    await snapshot(bar, "composer");
+    await snapshot(workspace, "overview");
+    await run('$("runTask").click()');
+    await until(() =>
+      run('!busy && $("answer").textContent.includes("Preview")'),
+    );
+    assert.equal(
+      await run(
+        'document.querySelector("section:not([hidden])").id',
+        workspace,
+      ),
+      "overview",
+    );
+    console.log(
+      "Selected-window preview captured only the test window and left it untouched.",
+    );
+    await run('$("modeBadge").onclick()');
+    await run('$("dryRun").checked=false; $("dryRun").onchange()');
+    await run('$("back").click()');
+    preview = false;
+    await run('input.value="Test handoff";refresh();$("runTask").click()');
+    await until(() =>
+      run('!busy && $("answer").textContent==="Handoff verified"'),
+    );
+    assert.equal(calls, 7 + Number(simulateMiss));
+    assert(progressSeen);
+    assert(
+      await run(
+        '$("traceRows").children.length===' +
+          calls +
+          ' && $("traceRows").querySelectorAll("[data-state=executed]").length===6 && $("traceSummary").textContent.includes("9 actions") && $("traceRows").querySelector(".skipped").textContent.includes("click 999,999")',
+      ),
+    );
+    await run('$("trace").open=true');
+    await snapshot(bar, "trace-result");
+    await run('$("trace").open=false');
+    const file = await run("receipt.title", workspace);
+    assert.match(file, /^[\da-f-]+\.txt$/);
+    assert.equal(
+      fs.readFileSync(
+        path.join(root, "test-output", "Documents", file),
+        "utf8",
+      ),
+      handoff,
+    );
+    await snapshot(workspace, "verified");
+    await snapshot(bar, "result");
+    console.log(
+      "Test window input, scoped model fixture, live feedback and file readback passed.",
+    );
+    workspace.close();
+    await until(() => workspace.isDestroyed());
+    await run('input.value="Closed target";refresh();$("runTask").click()');
+    await until(() =>
+      run('!busy && $("answer").textContent.includes("Selected window")'),
+    );
+    assert.equal(calls, 7 + Number(simulateMiss));
+    assert.equal(desktopFrames, initialFrames);
+    console.log(
+      "Closed target blocked before another model request or desktop capture.",
+    );
+    app.exit(0);
+  })
+  .catch((e) => {
+    console.error(failure || e);
+    app.exit(1);
+  });
+setTimeout(() => app.exit(1), 35000).unref();

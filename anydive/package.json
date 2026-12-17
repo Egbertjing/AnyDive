@@ -14,6 +14,8 @@
     "pack": "electron-builder --dir",
     "dist": "electron-builder --publish never",
     "smoke": "node scripts/start.js scripts/smoke.js",
+    "smoke:win32": "node scripts/start.js scripts/smoke-win32.js",
+    "smoke:windows": "node scripts/start.js scripts/smoke-windows.js",
     "check": "prettier --check app scripts test package.json && node --test",
     "assets": "node scripts/assets.js",
     "demo": "node scripts/demo.js"
@@ -62,6 +64,7 @@
       ]
     },
     "icon": "assets/icon.png",
+    "beforePack": "./scripts/prepare-windows.js",
     "afterPack": "./scripts/verify-package.js",
     "linux": {
       "target": [

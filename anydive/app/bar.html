@@ -8,6 +8,7 @@
     />
     <title>AnyDive</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="windows/bar.css" />
   </head>
   <body>
     <main>
@@ -64,7 +65,39 @@
             <path d="M12 20V4m-7 7 7-7 7 7" /></svg
           ><span class="waves"><i></i><i></i><i></i><i></i><i></i></span>
         </button>
+        <button
+          id="expand"
+          type="button"
+          hidden
+          aria-expanded="false"
+          title="Workspace"
+          aria-label="Workspace"
+        >
+          <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
+        </button>
+        <div id="activity" hidden>
+          <span id="verb"></span><span id="progress" role="status"></span>
+        </div>
+        <div id="targetRow" hidden>
+          <button type="button" id="scope" aria-expanded="false">
+            <span>Entire desktop</span
+            ><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" /></svg>
+          </button>
+          <button type="button" id="apps" aria-expanded="false">Apps</button>
+        </div>
+        <button type="button" id="runTask" hidden>Run</button>
       </form>
+      <div id="traceLive" hidden></div>
+      <section id="windowsList" hidden>
+        <input
+          type="search"
+          id="findWindow"
+          autocomplete="off"
+          placeholder="Search"
+          aria-label="Search"
+        />
+        <div id="windowsChoices"></div>
+      </section>
       <section id="captions" hidden dir="auto" aria-live="polite">
         <span id="spoken"></span><span id="draft"></span>
       </section>
@@ -72,6 +105,10 @@
         <div role="status" id="answer" dir="auto"></div>
         <button id="dismiss" title="Dismiss">×</button>
       </section>
+      <details id="trace" hidden>
+        <summary>Trace <span id="traceSummary"></span></summary>
+        <div id="traceRows" tabindex="0"></div>
+      </details>
       <form id="settings" hidden>
         <header>
           <img src="../assets/icon.svg" width="36" alt="" />
@@ -179,7 +216,7 @@
               ></select>
               <p id="speechModelDetail"></p>
               <label class="row"
-                ><span>Read replies aloud on this Mac</span
+                ><span>Read replies aloud on this device</span
                 ><input type="checkbox" id="speakReplies"
               /></label>
               <p>Speak to interrupt. Headphones help prevent feedback.</p>
@@ -338,7 +375,10 @@
             </p>
           </div>
           <details id="pilotPanel">
-            <summary>OpenAI · Visual control and performance</summary>
+            <summary>
+              <span>OpenAI · Visual control and performance</span
+              ><span hidden>Visual control and performance</span>
+            </summary>
             <p>
               Screen capture runs during tasks. Keyboard and mouse actions run
               automatically. Deletions require confirmation. Press Esc to pause
@@ -418,6 +458,8 @@
     <script src="i18n.js"></script>
     <script src="bar.js"></script>
     <script src="gateway-url.js"></script>
+    <script src="windows/trace-view.js"></script>
+    <script src="windows/bar.js"></script>
     <script src="setup.js"></script>
     <script src="setup-guide.js"></script>
   </body>
