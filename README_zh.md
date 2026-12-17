@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
-  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20Windows%20x64%20%E9%A2%84%E8%A7%88%E7%89%88-2458B5?style=for-the-badge&amp;logoColor=white" alt="下载 Windows x64 预览版"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20Windows%20x64%20%E9%A2%84%E8%A7%88%E7%89%88-2458B5?style=for-the-badge&amp;logoColor=white" alt="下载 Windows x64 预览版"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%BC%94%E7%A4%BA-3454F5?style=for-the-badge" alt="体验机器人演示"></a>
   <a href="#community"><img src="https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1%E4%BA%A4%E6%B5%81%E7%BE%A4-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="加入 AnyDive 微信交流群"></a>
 </p>
@@ -49,11 +49,21 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 
 | 想做什么 | 从哪里开始 | 运行环境 |
 | --- | --- | --- |
-| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [macOS 安装指南](#anydive-macos) · [Windows 预览版](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1) | Apple 芯片 Mac 或 Windows 11 x64 |
+| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [macOS 安装指南](#anydive-macos) · [Windows 预览版](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.2) | Apple 芯片 Mac 或 Windows 11 x64 |
 | **用语音指挥仿真机器人**，让单臂或双臂抓取、移动和摆放物体 | [RUA ① · LIBERO 与 RoboDojo](#rua-manipulation) | Linux 仿真服务 + 浏览器 |
 | **让机器人操作电脑**，用仿真键鼠控制 Ubuntu，执行途中也能调整指令 | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU 服务器 + 浏览器 |
 
 桌面端提供 Apple 芯片版 macOS 安装包和 Windows 11 x64 预览版。RUA 演示在仿真主机上运行，可通过浏览器控制。
+
+<a id="anydive-windows"></a>
+
+## AnyDive Windows
+
+1. 在 **Releases** 中打开 Windows x64 预览版。下载以 `-win-x64-Setup.exe` 结尾的安装程序，运行后为当前用户安装。预览版未签名，Windows 可能提示无法验证发布者。运行前请与发布页上的 SHA-256 校验值核对。
+2. 按 **Ctrl + Space** 打开悬浮栏，在 **Settings → Connection** 配置视觉模型。首次使用时建议保留 **Preview** 模式。
+3. 打开空白文档，在 **Entire desktop** 中选择该窗口，提交「输入 Sample 并检查结果」。预览模式会把所选窗口的截图发送给服务商，并显示操作计划。切换到 **Control** 后再次提交即可执行。按 **Esc** 暂停。
+
+麦克风配置、截图范围及源码构建步骤见 [Windows 客户端指南](anydive/docs/windows_zh.md)。
 
 <a id="anydive-macos"></a>
 
@@ -65,7 +75,7 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 4. 在悬浮栏开启 **Vision**。**Preview** 只显示计划，切到 **Control** 才会执行。试着输入「打开计算器，计算 37 × 16」，检查结果是否为 **592**。
 5. 想连续对话时，启用 **OpenAI realtime voice** 并点击麦克风。开口可以打断正在执行的动作，接着说「改成乘以 18」或「继续」。按一次 `Esc` 暂停，一秒内再按一次结束会话。已执行的操作不会撤销。
 
-使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README.md)。
+使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README_zh.md)。
 
 <a id="rua-setup"></a>
 
@@ -243,7 +253,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
       <sub>预览版已发布</sub><br>
-      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1">Windows 11 x64 预览版</a>
+      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.2">Windows 11 x64 预览版</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
@@ -263,9 +273,12 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 <h2 id="community">微信交流群</h2>
 
-<p>使用微信扫码加入 AnyDive 交流群 1。二维码在 2026 年 12 月 24 日前有效。</p>
+<p>使用微信扫码加入 AnyDive 交流群 1 或 2。两个二维码均在 2026 年 12 月 24 日前有效。</p>
 
-<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="AnyDive 交流群 1 微信入群二维码"></a>
+<p>
+  <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="AnyDive 交流群 1 微信入群二维码"></a>
+  <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="AnyDive 交流群 2 微信入群二维码"></a>
+</p>
 
 ## 贡献者
 
@@ -279,4 +292,4 @@ JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、C
 
 ## 开发与许可
 
-[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE.md) · [仿真资源声明](benchmarks/NOTICE)
+[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE_zh.md) · [仿真资源声明](benchmarks/NOTICE)

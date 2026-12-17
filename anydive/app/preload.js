@@ -15,11 +15,14 @@ contextBridge.exposeInMainWorld("anydive", {
   invoke: (name, ...args) => {
     if (
       [
+        "windows:apps",
+        "windows:list",
+        "windows:select",
         "voice",
         "save",
         "settings",
         "dryRun",
-        "vision",
+        ...(process.platform === "win32" ? [] : ["vision"]),
         "pointerMode",
         "account",
         "routerModels",

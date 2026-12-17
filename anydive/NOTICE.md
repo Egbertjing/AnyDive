@@ -1,5 +1,7 @@
 # AnyDive 0.1.0
 
+**English** · [简体中文](NOTICE_zh.md)
+
 AnyDive is an independent derivative of two MIT-licensed projects. The combined copyright notices and permission terms are in [LICENSE](LICENSE).
 
 | Source revision | Material used |

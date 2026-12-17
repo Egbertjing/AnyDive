@@ -320,7 +320,6 @@ class StreamingDuplexAgent:
             last_plan_t_sim = pkt_snap.t_sim
             rev_snap = scene_rev
             notes = list(pending_event_notes)
-            pending_event_notes.clear()
             recent_pkts = ring.recent(self.config.video_frames_per_turn)
 
             user_msg = _build_video_user_message(pkt_snap, recent_pkts, notes or None)
@@ -460,6 +459,10 @@ class StreamingDuplexAgent:
                                         messages[0]["content"] = JsonBlockProtocol.system_prompt(
                                             env.spec.environment_prompt, instruction
                                         )
+                                # Only the latest goal counts if the previous one is still pending.
+                                pending_event_notes[:] = [
+                                    n for n in pending_event_notes if not n.startswith("INSTRUCTION UPDATED")
+                                ]
                                 pending_event_notes.append(
                                     f"INSTRUCTION UPDATED — stop the previous goal immediately and follow ONLY the new TASK: {new_inst}"
                                 )
@@ -641,6 +644,9 @@ class StreamingDuplexAgent:
                                 if model_res.early_stopped:
                                     stats["early_dispatches"] += 1
 
+                                # Every new note bumps scene_rev, so this reply has seen all of them.
+                                # Replies that were cancelled or discarded leave them pending.
+                                pending_event_notes.clear()
                                 messages.append(pipe.user_msg)
                                 assistant_msg: dict[str, Any] = {
                                     "role": "assistant",

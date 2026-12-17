@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
-  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
   <a href="#community"><img src="https://img.shields.io/badge/WeChat%20group-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="Join the AnyDive WeChat group"></a>
 </p>
@@ -49,11 +49,21 @@ AnyDive brings **Computer-Use Agents (CUA)** and **Robot-Use Agents (RUA)** into
 
 | What you want to do | Start here | What you need |
 | --- | --- | --- |
-| **Control your computer by voice in real time**, from quick commands to tasks that span multiple apps | [macOS setup](#anydive-macos) · [Windows preview](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1) | Apple silicon Mac or Windows 11 x64 |
+| **Control your computer by voice in real time**, from quick commands to tasks that span multiple apps | [macOS setup](#anydive-macos) · [Windows preview](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.2) | Apple silicon Mac or Windows 11 x64 |
 | **Guide simulated robots by voice** as they reach, grasp and move objects with one or two arms | [RUA ① · LIBERO and RoboDojo](#rua-manipulation) | Linux simulation host and a browser |
 | **Let a robot operate a computer** using a simulated mouse and keyboard, and change its instructions mid-task | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU server and a browser |
 
 Desktop builds are available for Apple silicon Macs and, as a preview, Windows 11 x64. The RUA demos run on simulation hosts and are controlled through a browser.
+
+<a id="anydive-windows"></a>
+
+## AnyDive for Windows
+
+1. In **Releases**, open the Windows x64 preview. Download the file ending in `-win-x64-Setup.exe` and run it to install for your account. The preview is unsigned. Windows may display a publisher warning. Compare the file's SHA-256 hash with the checksum in the release before running it.
+2. Press **Ctrl + Space** to open the bar. Choose **Settings → Connection** to configure a vision provider. Keep **Preview** enabled for the first task.
+3. Open a blank document and select its window in **Entire desktop**. Try “Type Sample and check the result.” Preview sends the selected image to the provider and shows the plan. Switch to **Control** and resubmit to run it. Press **Esc** to pause.
+
+See the [Windows guide](anydive/docs/windows.md) for microphone setup, capture scope and build instructions.
 
 <a id="anydive-macos"></a>
 
@@ -243,7 +253,7 @@ Use the `.venv` created above from the repository root. The first command tests 
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
       <sub>Preview available</sub><br>
-      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1">Windows 11 x64 preview</a>
+      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.2">Windows 11 x64 preview</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
@@ -263,9 +273,12 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 <h2 id="community">Community</h2>
 
-<p>Scan this QR code with WeChat before December 24, 2026 to join AnyDive Discussion Group 1.</p>
+<p>Scan either QR code with WeChat to join AnyDive Discussion Group 1 or 2 before December 24, 2026.</p>
 
-<a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
+<p>
+  <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
+  <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 2"></a>
+</p>
 
 ## Contributors
 

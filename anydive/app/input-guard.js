@@ -99,7 +99,16 @@ function inputReason(driver, focused) {
 
 // Both executors use this gate before dispatch. Never sleep while holding
 // a button or modifier. An explicit takeover always preempts the grace period.
-function actionGuard({ mode, motion, point, taken, move, signal, clicks }) {
+function actionGuard({
+  mode,
+  motion,
+  point,
+  taken,
+  move,
+  alignPhysical,
+  signal,
+  clicks,
+}) {
   const smart = pointerMode(mode) === "smart";
   return async function check(target, { strict = false, align = false } = {}) {
     if (smart && (!motion?.origin || distance(motion.origin, target))) {
@@ -119,6 +128,7 @@ function actionGuard({ mode, motion, point, taken, move, signal, clicks }) {
       if (!smart || strict) {
         if (movedDuringAction(mode, target, current))
           throw new Takeover(movementPause);
+        if (align) alignPhysical?.(target);
         return current;
       }
       if (motion(current)) throw new Takeover(movementPause);
@@ -133,7 +143,13 @@ function actionGuard({ mode, motion, point, taken, move, signal, clicks }) {
         await delay(20, null, { signal });
         continue;
       }
-      if (!align || !distance(target, current)) return current;
+      if (!align) return current;
+      if (alignPhysical) {
+        // A physical pixel can round to a neighbouring logical point on Windows.
+        alignPhysical(target, current);
+        return current;
+      }
+      if (!distance(target, current)) return current;
       // Wheel events and some platforms' clicks act at the physical pointer.
       // Retry once, then verify the actual position before dispatch.
       corrected = true;
@@ -143,24 +159,45 @@ function actionGuard({ mode, motion, point, taken, move, signal, clicks }) {
   };
 }
 
-function alignWindowsPointer(target, current, screen, move, mode) {
-  const atTarget = (p) => p.x === target.x && p.y === target.y;
-  if (atTarget(current)) return;
-  const physical = screen.dipToScreenPoint(target);
-  move(physical);
-  const observed = screen.getCursorScreenPoint();
-  if (atTarget(observed)) return;
-  if (mode && !movedDuringAction(mode, target, observed)) {
-    move(physical);
-    if (atTarget(screen.getCursorScreenPoint())) return;
+class PointerAlignmentError extends Error {
+  constructor() {
+    super("Could not verify the pointer position.");
   }
-  throw Error("Paused · The pointer moved off target");
 }
 
-function windowsTyping(held) {
+function alignWindowsPointer(target, screen, driver, mode, settled) {
+  // At fractional scaling Electron can report the neighbouring logical
+  // coordinate even when GetCursorPos exactly matches SetCursorPos.
+  const physical = screen.dipToScreenPoint(target);
+  for (let attempt = 0; ; attempt++) {
+    const actual = driver.cursorPosition();
+    if (actual.x === physical.x && actual.y === physical.y) return;
+    // Only the first correction may use a position already cleared by Smart.
+    // New movement, including drift after the correction, uses the strict limit.
+    const observed = screen.screenToDipPoint(actual);
+    const cleared =
+      attempt === 0 &&
+      mode === "smart" &&
+      settled &&
+      distance(target, settled) < 120 &&
+      distance(target, observed) < 120 &&
+      distance(observed, settled) < 1.5;
+    if (
+      driver.typing() ||
+      driver.physicalClick() ||
+      (!cleared &&
+        movedDuringAction(mode, screen.screenToDipPoint(physical), observed))
+    )
+      throw new Takeover("Paused · You took control");
+    if (attempt === 2) throw new PointerAlignmentError();
+    driver.move(physical);
+  }
+}
+
+function windowsTyping(held, ignored) {
   for (let vk = 8; vk < 223; vk++) {
     if (vk >= 0xc3 && vk <= 0xda) continue;
-    if (held(vk) < 0) return true;
+    if (!ignored?.has(vk) && held(vk) < 0) return true;
   }
   return false;
 }
@@ -175,6 +212,7 @@ module.exports = {
   pointerMode,
   movedDuringAction,
   watchMovement,
+  PointerAlignmentError,
   alignWindowsPointer,
   windowsTyping,
 };

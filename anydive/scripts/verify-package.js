@@ -91,6 +91,30 @@ module.exports = async ({
       throw Error("Missing application file: " + file);
   }
   if (electronPlatformName === "linux") return;
+  if (electronPlatformName === "win32") {
+    if (
+      entries.some((s) =>
+        /\/(?:preferences\.json|model-profile\.bin|\.env(?:\..*)?|[^/]+\.(?:key|pem|pfx|p12|log))$/i.test(
+          s,
+        ),
+      )
+    )
+      throw Error("Local settings or credentials found in Windows package.");
+    for (const name of [
+      "chat.js",
+      "launch.js",
+      "scope.js",
+      "trace.js",
+      "trace-view.js",
+      "bar.css",
+      "bar.js",
+      "pointer.css",
+      "pointer.js",
+    ]) {
+      if (!entries.includes("/app/windows/" + name))
+        throw Error("Missing Windows component: " + name);
+    }
+  }
   const name = "koffi-" + electronPlatformName + "-" + cpu;
   if (
     !existsSync(

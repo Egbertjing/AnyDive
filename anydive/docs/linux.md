@@ -1,5 +1,7 @@
 # Linux and Omarchy
 
+**English** · [简体中文](linux_zh.md)
+
 The Linux x64 build works with **X11** and has experimental support for **Omarchy with Hyprland**. On Hyprland, use one active display. AnyDive can’t control other Wayland desktops yet. Run it as your regular user. Don’t grant root or raw input device access.
 
 ## 1. Install the desktop tools

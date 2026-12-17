@@ -1,6 +1,12 @@
 const { setTimeout: delay } = require("node:timers/promises");
 const { actionGuard, watchClicks } = require("../input-guard");
 const marks = ["box", "label", "highlight", "arrow", "line", "circle", "clear"];
+function sendsInput({ action }) {
+  return (
+    !marks.includes(action) &&
+    !["observe", "display", "inspect", "wait", "sleep"].includes(action)
+  );
+}
 function duration(distance, speed) {
   const time = { fast: 80, balanced: 160, deliberate: 300 }[speed] ?? 160;
   return Math.round(
@@ -25,6 +31,7 @@ function location(s, p, b) {
   return to;
 }
 async function execute(steps, ctx, signal, receipt) {
+  ctx.validate?.(steps);
   const { driver, bounds, point, mark, approve } = ctx;
   let last = ctx.motion?.origin ?? point(),
     down = false;
@@ -36,7 +43,11 @@ async function execute(steps, ctx, signal, receipt) {
     motion: ctx.motion,
     point,
     signal,
-    taken: () => ctx.taken(),
+    alignPhysical: driver.alignPhysical,
+    taken: () => {
+      ctx.checkTarget?.();
+      return ctx.taken();
+    },
     move: (p) => driver.move(p, false),
   });
   async function check(align = false) {
@@ -89,6 +100,7 @@ async function execute(steps, ctx, signal, receipt) {
   try {
     for (const s of steps) {
       await check();
+      ctx.progress?.(s);
       const started = performance.now();
       if (s.deletion) {
         const prior = last;
@@ -122,6 +134,8 @@ async function execute(steps, ctx, signal, receipt) {
             if (own) {
               if (!inside(last, bounds))
                 throw Error("Move to the selected display first.");
+              if (ctx.beforePointer?.(last)) await wait(35);
+              await check(true);
               down = true;
               driver.mouseButton(last, true);
             }
@@ -136,9 +150,10 @@ async function execute(steps, ctx, signal, receipt) {
           case "click":
           case "right":
           case "double":
-            if (s.x !== undefined) await move(s, false);
+            if (s.x !== undefined) await move(s, !!ctx.smoothClicks);
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
+            if (ctx.beforePointer?.(last)) await wait(35);
             await check(true);
             driver.click(
               last,
@@ -150,6 +165,8 @@ async function execute(steps, ctx, signal, receipt) {
           case "up":
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
+            if (ctx.beforePointer?.(last)) await wait(35);
+            await check(s.action === "down");
             down = s.action === "down";
             driver.mouseButton(last, down);
             break;
@@ -167,6 +184,7 @@ async function execute(steps, ctx, signal, receipt) {
           case "scroll":
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
+            if (ctx.beforePointer?.(last)) await wait(35);
             await check(true);
             driver.scroll(s.dy, s.dx);
             break;
@@ -224,4 +242,4 @@ async function execute(steps, ctx, signal, receipt) {
     release();
   }
 }
-module.exports = { execute, duration, location };
+module.exports = { execute, duration, location, sendsInput };

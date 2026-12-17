@@ -7,6 +7,7 @@ const {
   screen,
   desktopCapturer,
   session,
+  powerMonitor,
   systemPreferences,
   safeStorage,
   clipboard,
@@ -16,7 +17,10 @@ const {
   Menu,
   Tray,
 } = require("electron");
-const narrator = new (require("./narrator").Narrator)();
+const narrator = new (require("./narrator").Narrator)(
+  undefined,
+  process.platform,
+);
 const fs = require("node:fs");
 const path = require("node:path");
 const { applyEnvironment, useExistingStorage } = require("./compatibility");
@@ -42,10 +46,11 @@ const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
-const { openAIBase } = require("./gateway-url");
+const { openAIBase, realtimeCredential } = require("./gateway-url");
 const {
   Vercel,
   CustomGateway,
+  WindowsGateway,
   OpenAIResponses,
   gatewayModels,
 } = require("./vercel");
@@ -150,6 +155,20 @@ const linux = process.platform === "linux";
 const driver = linux ? require("./linux").linux() : require("./native");
 if (driver.hypr) app.commandLine.appendSwitch("ozone-platform", "x11");
 const mac = process.platform === "darwin";
+const windows = process.platform === "win32";
+const supportsPilot = mac || windows;
+const {
+  WindowScope,
+  WindowCapture,
+  validateScope,
+} = require("./windows/scope");
+const scope = windows ? new WindowScope(screen, desktopCapturer) : null;
+const scoped = () => !!scope?.target;
+const {
+  requestedApp,
+  shortcutTarget,
+  activateApp,
+} = require("./windows/launch");
 let bar,
   overlay,
   tray,
@@ -172,42 +191,110 @@ const ui = (name, data) =>
 const status = (text) => ui("status", text);
 const primary = () => screen.getPrimaryDisplay();
 let sessionKey = "";
-let visionMode = "off";
 const officialOpenAI = () =>
   provider() === "custom" && config.customBaseUrl === openAIBase;
 const keys = visionKeys(safeStorage);
-const usingPilot = () => mac && officialOpenAI() && visionMode !== "off";
+const windowsGateway = () =>
+  windows && provider() === "custom" && !officialOpenAI();
+function speechSource(prefs) {
+  return prefs.provider === "custom"
+    ? realtimeCredential(
+        process.platform,
+        prefs.customBaseUrl,
+        credentials(prefs).api,
+      )
+    : null;
+}
+function configuredSpeech(prefs) {
+  const voice = voicePreferences(prefs);
+  if (windows && !prefs.speechModel && !prefs.qwen)
+    voice.speechModel = speechModel(prefs.models?.api);
+  return voice;
+}
 function preloadKey() {
-  if (usingPilot()) void keys.read(config).catch(() => {});
+  if (usingPilot() && officialOpenAI()) void keys.read(config).catch(() => {});
 }
 const visionProvider = () =>
-  officialOpenAI() ? "OpenAI" : provider() === "deepseek" ? "DeepSeek" : null;
-const visionSettings = () => ({
-  visionProvider: visionProvider(),
-  visionEnabled: visionMode !== "off",
-  autoInput: visionMode === "automatic",
-});
-ipcMain.handle("vision", async (event, enable) => {
+  officialOpenAI()
+    ? "OpenAI"
+    : windowsGateway()
+      ? "Custom gateway"
+      : provider() === "deepseek"
+        ? "DeepSeek"
+        : null;
+// On Windows the target determines what a visual task captures.
+// Other platforms retain their per-provider opt-in.
+const visionEnabled = () => {
   const recipient = visionProvider();
+  return !!recipient && (windows || config.autoVisionProvider === recipient);
+};
+const visualInput = () => scoped() || visionEnabled();
+const usingPilot = () =>
+  supportsPilot && provider() === "custom" && visionEnabled();
+function visionSettings() {
+  const enabled = visionEnabled();
+  return {
+    visionProvider: visionProvider(),
+    visionEnabled: enabled,
+    autoInput: enabled,
+  };
+}
+if (!windows)
+  ipcMain.handle("vision", async (event, enable) => {
+    const recipient = visionProvider();
+    if (
+      !bar ||
+      bar.isDestroyed() ||
+      event.sender !== bar.webContents ||
+      event.senderFrame !== bar.webContents.mainFrame ||
+      !recipient ||
+      typeof enable !== "boolean" ||
+      busy ||
+      reviewing()
+    )
+      throw Error("Unavailable");
+    stop();
+    const next = {
+      ...config,
+      autoVisionProvider: enable ? recipient : null,
+    };
+    fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+    config = next;
+    preloadKey();
+    return visionSettings();
+  });
+function checkBar(event) {
   if (
     !bar ||
     bar.isDestroyed() ||
     event.sender !== bar.webContents ||
     event.senderFrame !== bar.webContents.mainFrame ||
-    !recipient ||
-    typeof enable !== "boolean" ||
     busy ||
+    voice ||
     reviewing()
   )
     throw Error("Unavailable");
-  stop();
-  const next = { ...config, autoVisionProvider: enable ? recipient : null };
-  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
-  config = next;
-  visionMode = enable ? "automatic" : "off";
-  preloadKey();
-  return visionSettings();
-});
+}
+if (windows) {
+  ipcMain.handle("windows:apps", (event) => {
+    checkBar(event);
+    return [...new Set(installed.names.values())]
+      .flatMap(
+        (entry) =>
+          entry?.names.filter((name) => installed.find(name) === entry) || [],
+      )
+      .sort((a, b) => a.localeCompare(b));
+  });
+  ipcMain.handle("windows:list", (event) => {
+    checkBar(event);
+    return scope.list();
+  });
+  ipcMain.handle("windows:select", (event, id) => {
+    checkBar(event);
+    stop();
+    return scope.select(id);
+  });
+}
 const apiKey = () =>
   provider() === "deepseek"
     ? process.env.DEEPSEEK_API_KEY || sessionKey
@@ -262,8 +349,10 @@ ipcMain.handle("dryRun", (event, enabled) => {
 });
 let startupAccess = mac && process.argv.includes("--request-desktop-access");
 function settings() {
+  const speech = configuredSpeech(config);
   return {
     version: app.getVersion(),
+    selectedWindow: scope?.target?.name || "",
     dryRun: previewing(),
     ...visionSettings(),
     pilot: pilotOptions(config.pilot),
@@ -282,7 +371,7 @@ function settings() {
       },
     },
     speechModels,
-    ...voicePreferences(config),
+    ...speech,
     speakReplies: config.speakReplies === true,
     customBaseUrl: config.customBaseUrl || "",
     language: languageCode(config.language),
@@ -293,7 +382,8 @@ function settings() {
     pointerMode: pointerMode(config.pointerMode),
     speed: config.speed || "",
     shortcut,
-    autoListen: !!config.autoListen,
+    autoListen:
+      !!config.autoListen && !(speechSource(config) && speech.realtimeSpeech),
     localVoice: !!config.localVoice,
     onboarded: !!config.onboarded,
     platform: process.platform,
@@ -355,10 +445,11 @@ ipcMain.handle("testScreen", async () => {
   return false;
 });
 const layout = new BarBounds();
-let showingSettings = false;
+let showingSettings = false,
+  barMode;
 function position(height) {
   bar.setBounds(
-    layout.place(primary().workArea, null, height, showingSettings),
+    layout.place(primary().workArea, null, height, showingSettings, barMode),
   );
 }
 function show() {
@@ -386,7 +477,20 @@ async function release() {
     return;
   }
   bar.blur();
-  if (previous) driver.focus?.(previous);
+  if (!scoped() && previous) driver.focus?.(previous);
+  if (windows) clearStaleBarFocus();
+}
+function clearStaleBarFocus() {
+  // On Windows Chromium can retain local focus after the foreground HWND
+  // changes. Clear that stale focus before arming the takeover checks.
+  if (bar.isFocused() && bar.isVisible()) {
+    bar.hide();
+    bar.showInactive();
+  }
+}
+async function activateScope(token) {
+  await scope.activate();
+  if (token === epoch) clearStaleBarFocus();
 }
 function watchEscape() {
   if (!globalShortcut.isRegistered("Escape"))
@@ -523,6 +627,14 @@ function arm() {
       }
       if (id !== monitor) return;
       if (bar.isDestroyed()) return disarm();
+      if (scoped()) {
+        try {
+          scope.check();
+        } catch (e) {
+          stop(tr(e.message));
+          return;
+        }
+      }
       // Keep the original first input check clear of the submit keystroke.
       const reason =
         (clicks?.changed() && clickPause) ||
@@ -541,6 +653,11 @@ let requestId = 0;
 const requests = new Map();
 ipcMain.on("result", (_, id, value, error) => requests.get(id)?.(value, error));
 async function media(kind, arg) {
+  if (scoped()) {
+    if (kind !== "frame") throw Error("Unavailable in window mode.");
+    const image = await scope.image();
+    return "data:image/jpeg;base64," + image.toJPEG(88).toString("base64");
+  }
   if (mac && (!voice || officialOpenAI()) && kind === "frame") {
     if (systemPreferences.getMediaAccessStatus("screen") !== "granted")
       throw Error("Allow screen recording for AnyDive in System Settings.");
@@ -584,7 +701,7 @@ async function media(kind, arg) {
     ui("media", { id, kind, arg });
   });
 }
-function mark(s, bounds = primary().bounds) {
+function mark(s, bounds = scope?.target?.bounds || primary().bounds) {
   if (!overlay || overlay.isDestroyed()) return;
   if (s.action === "clear") {
     overlay.hide();
@@ -594,7 +711,9 @@ function mark(s, bounds = primary().bounds) {
   if (
     !overlay.isVisible() ||
     overlay.getBounds().x !== bounds.x ||
-    overlay.getBounds().y !== bounds.y
+    overlay.getBounds().y !== bounds.y ||
+    overlay.getBounds().width !== bounds.width ||
+    overlay.getBounds().height !== bounds.height
   ) {
     overlay.webContents.send("clear");
     overlay.setBounds(bounds);
@@ -608,6 +727,51 @@ function mark(s, bounds = primary().bounds) {
       overlay.webContents.send("clear");
     }
   }, 7000);
+}
+async function openInForeground(name, token) {
+  const entry = installed.find(name);
+  const target = shortcutTarget(entry, shell);
+  if (!target) return;
+  if (executing === token || reviewing())
+    throw Error("Paused · Another action is pending.");
+  const start = screen.getCursorScreenPoint();
+  const inspect = actionGuard({
+    mode: pointerMode(config.pointerMode),
+    point: cursor,
+    taken() {
+      if (token !== epoch) throw Error("Cancelled");
+      // The bar owns focus until Windows transfers it to the requested app.
+      return inputReason(driver, false);
+    },
+  });
+  const check = () => inspect(start);
+  status(tr("Open") + " · " + name);
+  const win = await activateApp(entry, target, shell, scope.api, check);
+  await check();
+  clearStaleBarFocus();
+  win.check();
+  return win;
+}
+function setLaunchTarget(pilot, win, name, submitted) {
+  win.check();
+  const bounds = screen.screenToDipRect(null, win.bounds);
+  const display = screen.getDisplayMatching(bounds);
+  const index = pilot.env.capture
+    .displays()
+    .findIndex((d) => d.id === display.id);
+  if (index < 0) throw Error("Display not available.");
+  pilot.screen = index + 1;
+  pilot.env.firstWindow = win;
+  pilot.log.push({ opened: name, foreground: true });
+  pilot.env.trace({
+    frame: "open",
+    state: "executed",
+    completed: 1,
+    requested: 1,
+    elapsed: Math.round(performance.now() - submitted),
+    model: tr("Local"),
+    commands: "open " + name,
+  });
 }
 async function openProgram(name, document) {
   if (folders.includes(name)) {
@@ -623,10 +787,11 @@ async function act(steps, localOnly = false, fromProvider = false, metrics) {
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
   try {
+    if (scoped()) validateScope(steps);
     const batch = plan(steps, {
       local: localOnly,
-      visual: visionMode !== "off",
-      autoInput: visionMode === "automatic",
+      visual: visualInput() && !localOnly,
+      autoInput: visualInput(),
       dryRun: previewing(),
       tr,
     });
@@ -665,7 +830,11 @@ async function execute(steps, localOnly, metrics) {
   const { motion, clicks = watchClicks(driver) } = disarm() ?? {};
   if (!localOnly) shortcuts.reset();
   const token = epoch;
-  const bounds = driver.hypr ? await driver.monitor() : primary().bounds;
+  const bounds = scoped()
+    ? scope.check()
+    : driver.hypr
+      ? await driver.monitor()
+      : primary().bounds;
   const mode = pointerMode(config.pointerMode);
   let document;
   let last = motion?.origin ?? (await cursor()),
@@ -678,7 +847,12 @@ async function execute(steps, localOnly, metrics) {
     clicks,
     point: cursor,
     move,
+    alignPhysical: windows
+      ? (target, settled) =>
+          alignWindowsPointer(target, screen, driver, mode, settled)
+      : undefined,
     taken() {
+      if (scoped()) scope.check();
       if (token !== epoch) throw Error("Cancelled");
       return takeover();
     },
@@ -703,10 +877,10 @@ async function execute(steps, localOnly, metrics) {
     const a = s.action;
     if (token !== epoch) throw Error("Cancelled");
     const pointerInput = a.includes("click") || a === "scroll";
-    let observed;
     if (!["label", "line", "box", "open", "create_text", "record"].includes(a))
-      observed = await check();
+      await check();
     status(tr(a.replaceAll("_", " ") + "…"));
+    if (windows) ui("action", a);
     if (!localOnly && a === "click" && s.x == null && s.text) {
       s = await guard.namedClick(s.text);
       await check();
@@ -719,7 +893,7 @@ async function execute(steps, localOnly, metrics) {
       s = { ...s, x, y };
     }
     if (
-      visionMode !== "off" &&
+      visualInput() &&
       (s.deletion || (a === "press" && destructive(s.text)))
     ) {
       if (!(await approveDeletion(s.deletion || s.text, clicks?.acknowledge)))
@@ -817,7 +991,14 @@ async function execute(steps, localOnly, metrics) {
           Math.min(bounds.height - 1, Math.round((s.y * bounds.height) / 1000)),
       };
       const start = last;
-      const frames = config.slow ? 16 : 1;
+      const frames = config.slow
+        ? 16
+        : windows
+          ? Math.min(
+              14,
+              Math.ceil(Math.hypot(p.x - start.x, p.y - start.y) / 60),
+            ) || 1
+          : 1;
       for (let i = 1; i <= frames; i++) {
         await check();
         last = {
@@ -825,6 +1006,7 @@ async function execute(steps, localOnly, metrics) {
           y: Math.round(start.y + ((p.y - start.y) * i) / frames),
         };
         await move(last);
+        if (windows) tracePointer(last, "move");
         if (frames > 1) await delay(12);
       }
       if (a.includes("click")) await delay(15);
@@ -832,30 +1014,28 @@ async function execute(steps, localOnly, metrics) {
         a.includes("click") ||
         (a === "scroll" && process.platform === "win32")
       )
-        observed = await check();
+        await check();
     }
-    if (pointerInput) {
-      if (visibility.park(last)) {
-        await delay(35);
-        observed = await check();
-      }
-      if (process.platform === "win32" && mode !== "smart")
-        alignWindowsPointer(last, observed, screen, driver.move, mode);
+    if (pointerInput && visibility.park(last)) {
+      await delay(35);
+      await check();
     }
     if (a.includes("click")) {
       if (!localOnly) await guard.recheck(before, s);
-      const current = await check(false, true);
-      if (process.platform === "win32" && mode !== "smart")
-        alignWindowsPointer(last, current, screen, driver.move, mode);
+      await check(false, true);
+      if (scoped()) scope.check(last);
       await driver.click(
         last,
         a === "right_click" ? "right" : "left",
         a === "double_click" ? 2 : 1,
       );
     }
+    if (windows && a.includes("click")) tracePointer(last, "click");
     if (a === "scroll") {
       await check(false, true);
+      if (scoped()) scope.check(last);
       await driver.scroll(s.dy);
+      if (windows) tracePointer(last, "scroll", s.dy);
     }
     if (a === "press") {
       const suspendEscape =
@@ -905,22 +1085,93 @@ async function approveDeletion(detail, acknowledge) {
   await delay(100);
   return token === epoch;
 }
+function tracePointer(point, effect, dy) {
+  const bounds = screen.getDisplayNearestPoint(point).bounds;
+  mark(
+    {
+      action: "pointer",
+      effect,
+      dy,
+      x: point.x - bounds.x,
+      y: point.y - bounds.y,
+    },
+    bounds,
+  );
+}
+function windowsPilotDriver(firstWindow) {
+  const checkPoint = (point) => {
+    if (scoped()) scope.check(point);
+    firstWindow?.check(screen.dipToScreenPoint(point));
+  };
+  return {
+    ...driver,
+    move(point, dragging) {
+      if (dragging) checkPoint(point);
+      driver.move(screen.dipToScreenPoint(point));
+      tracePointer(point, "move");
+    },
+    alignPhysical(point, settled) {
+      checkPoint(point);
+      alignWindowsPointer(
+        point,
+        screen,
+        driver,
+        pointerMode(config.pointerMode),
+        settled,
+      );
+    },
+    click(point, button, count) {
+      checkPoint(point);
+      driver.click(point, button, count);
+      tracePointer(point, "click");
+    },
+    // Pilot defines positive vertical deltas as up. Local commands use down.
+    mouseButton(point, down) {
+      if (down) checkPoint(screen.getCursorScreenPoint());
+      driver.mouseButton(point, down);
+    },
+    scroll(dy, dx) {
+      checkPoint(screen.getCursorScreenPoint());
+      driver.scroll(-dy, dx);
+      tracePointer(screen.getCursorScreenPoint(), "scroll", -dy);
+    },
+    press: (chord) => {
+      const suspend =
+        chord === "escape" && globalShortcut.isRegistered("Escape");
+      if (suspend) globalShortcut.unregister("Escape");
+      try {
+        driver.press(chord);
+      } finally {
+        if (suspend && (busy || voice)) watchEscape();
+      }
+    },
+  };
+}
 function pilotEnvironment(prepare) {
   return {
     options: config.pilot,
-    capture: new Capture({ screen, capturer: desktopCapturer }),
+    capture: scoped()
+      ? new WindowCapture(scope)
+      : new Capture({ screen, capturer: desktopCapturer }),
     preview: previewing,
     disarm,
     async prepare() {
-      if (permissionState().screen !== "ready")
+      if (mac && permissionState().screen !== "ready")
         throw Error("Allow screen recording for AnyDive in System Settings.");
       await prepare();
     },
     controls(display) {
-      if (!systemPreferences.isTrustedAccessibilityClient(false))
+      if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
         throw Error("Allow Accessibility in Settings to control apps.");
       return {
-        driver,
+        driver: windows ? windowsPilotDriver(this.firstWindow) : driver,
+        ...(windows && {
+          smoothClicks: true,
+          validate: scoped() ? validateScope : undefined,
+          checkTarget: scoped() ? () => scope.check() : undefined,
+          progress: (step) => ui("action", step.action),
+          beforePointer: (point) => visibility.park(point),
+        }),
         bounds: display.bounds,
         point: () => screen.getCursorScreenPoint(),
         taken: takeover,
@@ -936,12 +1187,18 @@ function configured() {
   return Boolean(config.provider || availableKey(config));
 }
 async function acquire(token) {
-  if (live || !usingPilot()) return connect();
+  if (live || !usingPilot() || !officialOpenAI()) return connect();
   const key = await keys.read(config);
   if (token !== epoch) return;
   return connect(key);
 }
+function checkScope() {
+  if (!scoped()) return;
+  if (!visionProvider())
+    throw Error(tr("Choose a compatible API or DeepSeek for window mode."));
+}
 function connect(preparedKey) {
+  checkScope();
   if (!configured())
     throw Error(
       tr(
@@ -963,7 +1220,7 @@ function connect(preparedKey) {
       tr("Add an OpenAI API key in Settings for voice and screen requests."),
     );
   const Client = {
-    deepseek: visionMode !== "off" ? DeepSeekVision : DeepSeek,
+    deepseek: visionEnabled() ? DeepSeekVision : DeepSeek,
     chatgpt: Subscription,
     api: Live,
     gemini: Gemini,
@@ -973,11 +1230,15 @@ function connect(preparedKey) {
     minicpm: MiniCPM,
     openrouter: OpenRouter,
     vercel: Vercel,
-    custom: officialOpenAI() ? OpenAIResponses : CustomGateway,
+    custom: officialOpenAI()
+      ? OpenAIResponses
+      : windows
+        ? WindowsGateway
+        : CustomGateway,
   }[mode];
   let settled;
   function prepare() {
-    if (visibility.park()) {
+    if (!windows && visibility.park()) {
       tray.setToolTip(
         voice
           ? listeningTip()
@@ -989,19 +1250,34 @@ function connect(preparedKey) {
     }
   }
   const client = new Client(key, {
-    ...(mac && Client === OpenAIResponses && visionMode !== "off"
+    ...(usingPilot()
       ? {
-          pilotEnv: pilotEnvironment(async () => {
-            prepare();
-            await settled;
-          }),
+          pilotEnv: {
+            ...(windows && {
+              correctionLimit: 3,
+              trace(row) {
+                if (live === client)
+                  ui("trace", require("./windows/trace").traceEntry(row, key));
+              },
+            }),
+            ...(windowsGateway() && {
+              wire: new (require("./windows/chat").ChatTransport)(
+                config.customBaseUrl,
+                key,
+              ),
+            }),
+            ...pilotEnvironment(async () => {
+              prepare();
+              await settled;
+            }),
+          },
         }
       : {}),
     translate: tr,
     changeGate: () => new ChangeGate(sample),
     prepare,
     provider: mode,
-    visionEnabled: visionMode !== "off",
+    visionEnabled: visionEnabled(),
     model: modelSettings(config)[mode],
     ...(mode === "custom" ? { baseUrl: config.customBaseUrl } : {}),
     speed: config.speed,
@@ -1009,17 +1285,20 @@ function connect(preparedKey) {
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
     language: languageCode(config.language),
-    preferences: [languageInstructions(config.language), config.preferences]
+    preferences: [
+      languageInstructions(config.language),
+      config.preferences,
+      scoped()
+        ? "Only the selected window is visible. Stay inside it. Do not launch, switch, close or resize windows. Use coordinates relative to the supplied image."
+        : "",
+    ]
       .filter(Boolean)
       .join("\n"),
     cancel,
     shortcuts,
     observe: (frame, share = true) =>
       Client.visualDesktop
-        ? guard.observePixels(
-            frame,
-            visionMode === "automatic" && !previewing(),
-          )
+        ? guard.observePixels(frame, visualInput() && !previewing())
         : guard.observe(frame, share && config.shareControls === true),
     point: (text) => guard.point(text, config.language),
     act: (steps, localOnly, metrics) => {
@@ -1102,20 +1381,20 @@ ipcMain.handle("getKey", (_, id) => {
 });
 ipcMain.handle("save", (_, prefs) => {
   const next = saveConfig(config, prefs, safeStorage);
-  const previousVoice = voicePreferences(config);
+  const previousVoice = configuredSpeech(config);
   next.speakReplies =
     typeof prefs.speakReplies === "boolean"
       ? prefs.speakReplies
       : config.speakReplies === true;
   delete next.qwen;
-  if (mac && next.provider === "custom" && next.customBaseUrl === openAIBase) {
+  if (speechSource(next)) {
     next.realtimeSpeech = prefs.realtimeSpeech ?? previousVoice.realtimeSpeech;
     if (next.realtimeSpeech) next.autoListen = false;
     next.speechModel = speechModel(
       prefs.speechModel ?? previousVoice.speechModel,
     );
   } else {
-    delete next.realtimeSpeech;
+    if (!windows) delete next.realtimeSpeech;
     if (config.qwen) next.speechModel = previousVoice.speechModel;
   }
   next.pilot = pilotOptions(prefs.pilot ?? config.pilot);
@@ -1135,7 +1414,8 @@ ipcMain.handle("save", (_, prefs) => {
     next.routerAudio = entry?.audio ?? prefs.model === defaults.openrouter;
     if (!next.routerAudio) next.autoListen = false;
   }
-  if (
+  if (windows) delete next.autoVisionProvider;
+  else if (
     next.provider !== provider() ||
     nextKey !== sessionKey ||
     next.customBaseUrl !== config.customBaseUrl ||
@@ -1143,7 +1423,6 @@ ipcMain.handle("save", (_, prefs) => {
     (next.provider === "custom" &&
       (prefs.remove || next.models.custom !== config.models?.custom))
   ) {
-    visionMode = "off";
     next.autoVisionProvider = null;
   }
   fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
@@ -1157,7 +1436,7 @@ ipcMain.handle("save", (_, prefs) => {
   preloadKey();
   return settings();
 });
-ipcMain.on("resize", (event, height, settings) => {
+ipcMain.on("resize", (event, height, settings, mode) => {
   if (
     !bar ||
     bar.isDestroyed() ||
@@ -1167,9 +1446,10 @@ ipcMain.on("resize", (event, height, settings) => {
   )
     return;
   showingSettings = settings;
+  barMode = windows ? mode : undefined;
   const bounds = bar.getBounds();
   const area = screen.getDisplayMatching(bounds).workArea;
-  const next = layout.place(area, bounds, height, settings);
+  const next = layout.place(area, bounds, height, settings, barMode);
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
 });
@@ -1184,8 +1464,9 @@ ipcMain.on("audio", (_, bytes) => {
 ipcMain.handle("voice", async (_, automatic = false) => {
   if (provider() === "deepseek") throw Error(tr("Text only"));
   const requested = epoch;
-  const speech = voicePreferences(config);
-  const cloud = mac && officialOpenAI() && speech.realtimeSpeech;
+  const speech = configuredSpeech(config);
+  const source = speechSource(config);
+  const cloud = source && speech.realtimeSpeech;
   if (cloud && (automatic || voice || busy)) return;
   if (
     !cloud &&
@@ -1213,6 +1494,17 @@ ipcMain.handle("voice", async (_, automatic = false) => {
   }
   if (requested !== epoch || !client) return;
   if (cloud) {
+    // Never use a gateway credential on the Realtime socket, even on error.
+    let speechKey;
+    try {
+      speechKey =
+        source === "api" ? readKey("api", config, safeStorage) : client.key;
+    } catch {
+      throw Error(
+        tr("Could not read the OpenAI Realtime key. Check Settings."),
+      );
+    }
+    if (!speechKey) throw Error(tr("Add an OpenAI API key in Settings first."));
     const { Silero } = require("./silero");
     const { Dictation } = require("./dictation");
     status(tr("Preparing realtime voice…"));
@@ -1221,12 +1513,12 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       await vad.close();
       return;
     }
-    await release();
+    if (!scoped()) await release();
     if (requested !== epoch || client !== live || voice) {
       await vad.close();
       return;
     }
-    dictation = new Dictation(client.key, vad, {
+    dictation = new Dictation(speechKey, vad, {
       model: speech.speechModel,
       translate: tr,
       begin({ first }) {
@@ -1282,9 +1574,20 @@ ipcMain.handle("voice", async (_, automatic = false) => {
     await client.voiceReady();
   }
   if (requested !== epoch) return;
-  if (!cloud) await release();
+  if (scoped()) {
+    try {
+      await activateScope(requested);
+    } catch (error) {
+      stop();
+      throw error;
+    }
+  } else if (!cloud) await release();
   if (requested !== epoch) return;
-  if (cloud && client.pilot && permissionState().screen === "ready") {
+  if (
+    cloud &&
+    client.pilot &&
+    (windows || permissionState().screen === "ready")
+  ) {
     try {
       client.pilot.listen();
     } catch {}
@@ -1295,7 +1598,8 @@ ipcMain.handle("voice", async (_, automatic = false) => {
   watchEscape();
   status(tr("Listening…"));
   return {
-    capture: !driver.hypr && !officialOpenAI(),
+    capture:
+      !scoped() && !driver.hypr && !officialOpenAI() && !windowsGateway(),
     rate: cloud ? 24000 : client.rate || 24000,
   };
 });
@@ -1352,9 +1656,13 @@ ipcMain.on("command", (_, input) => {
 });
 async function submit(input, voiceMetrics) {
   if (!input.trim()) return;
+  if (windows && !live?.pilot?.pending) ui("trace", null);
   const submitted = performance.now();
-  const visual = visionMode !== "off";
-  const step = !visual && shortcuts.match(input, config.language);
+  const visual = visualInput();
+  const local =
+    (!visual || (windows && !scoped() && !live?.pilot?.pending)) &&
+    shortcuts.match(input, config.language);
+  const step = !visual || local?.action === "open" ? local : null;
   const target = !visual && !step && pointTarget(input, config.language);
   if (!step && !configured() && !target) {
     ui("setup", input);
@@ -1369,10 +1677,27 @@ async function submit(input, voiceMetrics) {
   busy = true;
   ui("busy", true);
   try {
-    await release();
+    let win, name;
+    if (scoped()) {
+      checkScope();
+      if (voiceMetrics) scope.check();
+      else await activateScope(token);
+    } else {
+      // Transfer focus while the bar still owns the foreground. Restoring
+      // the previous app first can cause Windows to refuse the next switch.
+      if (windows && !previewing() && !live?.pilot?.pending) {
+        name =
+          step?.action === "open"
+            ? step.text
+            : usingPilot() && requestedApp(input, config.language);
+        if (name && !folders.includes(name))
+          win = await openInForeground(name, token);
+      }
+      if (!win && token === epoch) await release();
+    }
     if (token !== epoch) return;
-
     if (step) {
+      if (win) return finish(tr("Opened") + " · " + step.text);
       if (!["label", "open", "record"].includes(step.action)) await delay(35);
       if (token !== epoch) return;
       const result = await act([step], true);
@@ -1399,6 +1724,9 @@ async function submit(input, voiceMetrics) {
       const client = await acquire(token);
       if (!client || token !== epoch || live !== client) return;
       if (client.pilot) {
+        if (windows && !client.pilot.pending)
+          client.pilot.env.firstWindow = null;
+        if (win) setLaunchTarget(client.pilot, win, name, submitted);
         client.pilot.env.voiceMetrics = voiceMetrics;
         client.pilot.env.submitted = submitted;
         client.pilot.env.clientWait = performance.now() - loading;
@@ -1410,7 +1738,7 @@ async function submit(input, voiceMetrics) {
       });
     }
   } catch (e) {
-    if (token === epoch) stop(redact(e.message));
+    if (token === epoch) stop(tr(redact(e.message)));
   }
 }
 function windowFor(file, options) {
@@ -1460,7 +1788,7 @@ async function checkScreenFrame() {
   if (image.isEmpty()) throw Error("Could not decode the screen image.");
   return image.getSize();
 }
-if (mac && process.argv.includes("--check-local-settings")) {
+if (supportsPilot && process.argv.includes("--check-local-settings")) {
   app.whenReady().then(async () => {
     const { input, screen, mic } = permissionState();
     const result = {
@@ -1479,9 +1807,15 @@ if (mac && process.argv.includes("--check-local-settings")) {
         ),
       );
       result.configured = !!prefs.onboarded;
+      if (windows && speechSource(prefs) === "api") {
+        result.realtimeEnabled = configuredSpeech(prefs).realtimeSpeech;
+        result.realtimeKeyReady = !!readKey("api", prefs, safeStorage);
+      }
       if (prefs.provider === "custom" && prefs.customBaseUrl === openAIBase) {
         result.credentialReady = !!(await keys.read(prefs));
         keys.clear();
+      } else if (windows && prefs.provider === "custom") {
+        result.credentialReady = !!readKey("custom", prefs, safeStorage, {});
       }
     } catch {}
     process.stdout.write(JSON.stringify(result) + "\n", () => app.quit());
@@ -1569,8 +1903,6 @@ else
       }
     }
     locale = language(config.interfaceLanguage);
-    if (visionProvider() && config.autoVisionProvider === visionProvider())
-      visionMode = "automatic";
     if (!startupAccess) preloadKey();
     session.defaultSession.setDisplayMediaRequestHandler(
       async (req, callback) => {
@@ -1591,10 +1923,12 @@ else
     );
     overlay = windowFor("overlay", { focusable: false, ...primary().bounds });
     overlay.setIgnoreMouseEvents(true);
+    if (windows) overlay.setContentProtection(true);
     bar = windowFor("bar", {
       ...compact,
       ...(mac ? { type: "panel" } : {}),
     });
+    if (windows) bar.setContentProtection(true);
     visibility = new Visibility(bar);
     position(compact.height);
     if (process.platform === "win32")
@@ -1620,6 +1954,7 @@ else
     tray.setToolTip("AnyDive");
     updateTrayMenu();
     tray.on("click", show);
+    if (windows) powerMonitor.on("lock-screen", () => stop());
     app.on("activate", show);
     app.on("second-instance", (_, argv) => {
       if (argv.includes("--stop")) {

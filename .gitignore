@@ -7,6 +7,8 @@ __pycache__/
 .rua_work/
 .env
 .env.*
+preferences.json
+model-profile.bin
 *.pem
 *.key
 *.log
