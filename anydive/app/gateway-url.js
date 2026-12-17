@@ -28,5 +28,12 @@ function normalizeBaseUrl(value) {
 }
 
 const openAIBase = "https://api.openai.com/v1";
+// The main process and Settings must agree on which connection owns speech.
+// Only the official Responses connection may reuse its vision key for voice.
+function realtimeCredential(platform, root, api) {
+  if (!root || !["darwin", "win32"].includes(platform)) return null;
+  if (root === openAIBase) return "custom";
+  return platform === "win32" && (api?.saved || api?.env) ? "api" : null;
+}
 if (typeof module !== "undefined")
-  module.exports = { normalizeBaseUrl, openAIBase };
+  module.exports = { normalizeBaseUrl, openAIBase, realtimeCredential };

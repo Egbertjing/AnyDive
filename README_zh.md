@@ -48,11 +48,21 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 
 | 想做什么 | 从哪里开始 | 运行环境 |
 | --- | --- | --- |
-| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [CUA · AnyDive 桌面端](#anydive-macos) | Apple Silicon Mac |
+| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [AnyDive macOS](#anydive-macos) · [Windows 预览版](#anydive-windows) | Apple 芯片 Mac 或 Windows 11 x64 |
 | **用语音指挥仿真机器人**，让单臂或双臂抓取、移动和摆放物体 | [RUA ① · LIBERO 与 RoboDojo](#rua-manipulation) | Linux 仿真服务 + 浏览器 |
 | **让机器人操作电脑**，用仿真键鼠控制 Ubuntu，执行途中也能调整指令 | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU 服务器 + 浏览器 |
 
-目前提供下载的桌面版适用于搭载 Apple 芯片的 Mac。RUA 演示在仿真主机上运行，可通过浏览器控制。
+RUA 演示在仿真主机上运行，可通过浏览器控制。
+
+<a id="anydive-windows"></a>
+
+## AnyDive Windows
+
+1. 在 **Releases** 中打开 Windows x64 预览版。下载以 `-win-x64-Setup.exe` 结尾的安装程序，运行后为当前用户安装。预览版未签名，Windows 可能提示无法验证发布者。运行前请与发布页上的 SHA-256 校验值核对。
+2. 按 **Ctrl + Space** 打开悬浮栏，在 **Settings → Connection** 配置视觉模型。首次使用时建议保留 **Preview** 模式。
+3. 打开空白文档，在 **Entire desktop** 中选择该窗口，提交「输入 Sample 并检查结果」。预览模式会把所选窗口的截图发送给服务商，并显示操作计划。切换到 **Control** 后再次提交即可执行。按 **Esc** 暂停。
+
+麦克风配置、截图范围及源码构建步骤见 [Windows 客户端指南](anydive/docs/windows.md)。
 
 <a id="anydive-macos"></a>
 
@@ -241,7 +251,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
-      <sub>◷ 即将推出</sub>
+      <sub><a href="#anydive-windows">Windows 11 x64 预览版</a></sub>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>

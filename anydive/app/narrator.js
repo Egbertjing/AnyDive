@@ -1,5 +1,9 @@
 class Narrator {
-  constructor(spawn = require("node:child_process").spawn) {
+  constructor(
+    spawn = require("node:child_process").spawn,
+    platform = "darwin",
+  ) {
+    this.windows = platform === "win32";
     this.spawn = spawn;
   }
   stop() {
@@ -10,7 +14,25 @@ class Narrator {
   say(text) {
     this.stop();
     if (typeof text !== "string" || !text.trim()) return;
-    const child = (this.child = this.spawn("/usr/bin/say", [], {
+    const executable = this.windows
+      ? require("node:path").win32.join(
+          process.env.SystemRoot || "C:\\Windows",
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "powershell.exe",
+        )
+      : "/usr/bin/say";
+    const args = this.windows
+      ? [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Console]::InputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $voice.Speak([Console]::In.ReadToEnd()) } finally { $voice.Dispose() }",
+        ]
+      : [];
+    const child = (this.child = this.spawn(executable, args, {
+      windowsHide: true,
       stdio: ["pipe", "ignore", "ignore"],
     }));
     const clear = () => {

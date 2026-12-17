@@ -1,8 +1,17 @@
 const compact = { width: 360, height: 62 };
 
 class BarBounds {
-  place(area, current, height, settings = false) {
-    const width = Math.min(area.width, settings ? 480 : compact.width);
+  place(area, current, height, settings = false, mode) {
+    const width = Math.min(
+      area.width,
+      settings
+        ? 480
+        : mode === "composer"
+          ? 720
+          : mode === "activity"
+            ? 466
+            : compact.width,
+    );
     height = Math.min(
       area.height,
       670,

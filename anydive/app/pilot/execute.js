@@ -25,12 +25,14 @@ function location(s, p, b) {
   return to;
 }
 async function execute(steps, ctx, signal, receipt) {
+  ctx.validate?.(steps);
   const { driver, bounds, point, mark, approve } = ctx;
   let last = point(),
     down = false;
   const held = new Set();
   function check() {
     signal.throwIfAborted();
+    ctx.checkTarget?.();
     if (ctx.taken() || movedDuringAction(ctx.mode, last, point()))
       throw Error("Paused · You took control");
   }
@@ -84,6 +86,7 @@ async function execute(steps, ctx, signal, receipt) {
     for (const s of steps) {
       if (ctx.hesitating?.()) await waitForSpeech();
       check();
+      ctx.progress?.(s);
       const started = performance.now();
       if (s.deletion) {
         const prior = last;
@@ -117,6 +120,8 @@ async function execute(steps, ctx, signal, receipt) {
             if (own) {
               if (!inside(last, bounds))
                 throw Error("Move to the selected display first.");
+              if (ctx.beforePointer?.(last)) await wait(35);
+              check();
               down = true;
               driver.mouseButton(last, true);
             }
@@ -131,11 +136,13 @@ async function execute(steps, ctx, signal, receipt) {
           case "click":
           case "right":
           case "double":
-            if (s.x !== undefined) await move(s, false);
+            if (s.x !== undefined) await move(s, !!ctx.smoothClicks);
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
             check();
             if (ctx.hesitating?.()) await waitForSpeech();
+            if (ctx.beforePointer?.(last)) await wait(35);
+            check();
             driver.click(
               last,
               s.action === "right" ? "right" : "left",
@@ -146,6 +153,8 @@ async function execute(steps, ctx, signal, receipt) {
           case "up":
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
+            if (ctx.beforePointer?.(last)) await wait(35);
+            check();
             down = s.action === "down";
             driver.mouseButton(last, down);
             break;
@@ -163,6 +172,8 @@ async function execute(steps, ctx, signal, receipt) {
           case "scroll":
             if (!inside(last, bounds))
               throw Error("Move to the selected display first.");
+            if (ctx.beforePointer?.(last)) await wait(35);
+            check();
             driver.scroll(s.dy, s.dx);
             break;
           case "press":
@@ -200,6 +211,7 @@ async function execute(steps, ctx, signal, receipt) {
       delete receipt.partialCharacters;
       (receipt.durations ??= []).push(Math.round(performance.now() - started));
       receipt.completed++;
+      ctx.completed?.(s);
       receipt.at = Math.round(performance.now());
       if (
         [

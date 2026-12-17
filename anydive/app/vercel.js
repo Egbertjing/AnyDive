@@ -52,6 +52,20 @@ class CustomGateway extends WhisperGateway {
   }
 }
 
+class WindowsGateway extends CustomGateway {
+  static visualDesktop = require("./vision-desktop");
+
+  async voiceReady() {
+    try {
+      await super.voiceReady();
+    } catch {
+      throw Error(
+        "Check OpenAI realtime voice in Settings or start local Whisper.",
+      );
+    }
+  }
+}
+
 class OpenAIResponses extends WhisperGateway {
   static label = "OpenAI";
   static endpoint = openAIBase + "/responses";
@@ -59,4 +73,10 @@ class OpenAIResponses extends WhisperGateway {
   static visualDesktop = require("./vision-desktop");
 }
 
-module.exports = { Vercel, CustomGateway, OpenAIResponses, gatewayModels };
+module.exports = {
+  Vercel,
+  CustomGateway,
+  WindowsGateway,
+  OpenAIResponses,
+  gatewayModels,
+};
