@@ -16,7 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jd-opensource/AnyDive/raw/refs/heads/main/artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.1/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.1/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20Windows%20x64%20%E9%A2%84%E8%A7%88%E7%89%88-2458B5?style=for-the-badge&amp;logoColor=white" alt="下载 Windows x64 预览版"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%BC%94%E7%A4%BA-3454F5?style=for-the-badge" alt="体验机器人演示"></a>
   <a href="#community"><img src="https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1%E4%BA%A4%E6%B5%81%E7%BE%A4-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="加入 AnyDive 微信交流群"></a>
 </p>
@@ -48,17 +49,17 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 
 | 想做什么 | 从哪里开始 | 运行环境 |
 | --- | --- | --- |
-| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [CUA · AnyDive 桌面端](#anydive-macos) | Apple Silicon Mac |
+| **用语音实时控制电脑**，从一句话的简单操作到跨多个应用的复杂任务，随时都能改口 | [macOS 安装指南](#anydive-macos) · [Windows 预览版](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1) | Apple 芯片 Mac 或 Windows 11 x64 |
 | **用语音指挥仿真机器人**，让单臂或双臂抓取、移动和摆放物体 | [RUA ① · LIBERO 与 RoboDojo](#rua-manipulation) | Linux 仿真服务 + 浏览器 |
 | **让机器人操作电脑**，用仿真键鼠控制 Ubuntu，执行途中也能调整指令 | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU 服务器 + 浏览器 |
 
-目前提供下载的桌面版适用于搭载 Apple 芯片的 Mac。RUA 演示在仿真主机上运行，可通过浏览器控制。
+桌面端提供 Apple 芯片版 macOS 安装包和 Windows 11 x64 预览版。RUA 演示在仿真主机上运行，可通过浏览器控制。
 
 <a id="anydive-macos"></a>
 
 ## AnyDive macOS
 
-1. 打开 [DMG 文件页](artifacts/anydive-macos-arm64/AnyDive-mac-arm64.dmg)，选择 **Download raw file**，打开磁盘映像并把 **AnyDive** 拖进「应用程序」。这份开发包采用临时签名，尚未经过 Apple 公证，更新后系统可能要求重新授权。
+1. 下载 [macOS 安装包（DMG）](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.1/AnyDive-mac-arm64.dmg)，打开磁盘映像并把 **AnyDive** 拖进「应用程序」。这份开发包采用临时签名，尚未经过 Apple 公证，更新后系统可能要求重新授权。
 2. 进入 **Settings → Connection**。使用 OpenAI 官方 API 时，选择 **OpenAI-compatible API**，基础地址填 `https://api.openai.com/v1`，输入自己的 API 密钥和可用的视觉模型 ID，点击 **Save changes**。在 **Preferences → Interface language** 可切换简体中文。
 3. 进入 **Permissions**，按需允许屏幕录制和辅助功能，再点 **Recheck**。前者用于看屏，后者用于键鼠操作。只有使用语音时才需要麦克风。
 4. 在悬浮栏开启 **Vision**。**Preview** 只显示计划，切到 **Control** 才会执行。试着输入「打开计算器，计算 37 × 16」，检查结果是否为 **592**。
@@ -241,7 +242,8 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
       <strong>Windows</strong><br>
-      <sub>◷ 即将推出</sub>
+      <sub>预览版已发布</sub><br>
+      <a href="https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.1">Windows 11 x64 预览版</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/linux/linux-original.svg" width="36" height="36" alt=""><br>
