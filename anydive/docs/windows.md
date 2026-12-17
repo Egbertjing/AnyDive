@@ -33,7 +33,9 @@ To verify input and screen scope, use a blank document.
 
 **Entire desktop**. An explicit command to open an app by its display name can run locally. AnyDive builds the application catalog at startup. It skips local launch when the name is missing or ambiguous.
 
-In Control, a new Pilot task can start by opening an app and then performing a task. For Start menu shortcuts that point directly to an executable without arguments, AnyDive first tries to restore an existing window. Once the foreground process matches the target, AnyDive captures its display. During the first input batch, loss of focus, changes to window bounds or a covered click target stop the action. Switching apps alone requires no pointer movement.
+In Control, a new Pilot task can start by opening an app. For Start menu shortcuts that point directly to an executable without arguments, AnyDive first tries to restore an existing window. Once the foreground process matches the target, AnyDive captures its display. Switching apps alone requires no pointer movement.
+
+AnyDive checks the launched window throughout the first input batch, including commands that arrive in separate parts of a stream. Losing focus, moving or resizing the window, or covering a click target stops input. The guard stays active until the batch completes and AnyDive verifies the window with a fresh screenshot. Annotations and observations alone keep the guard active.
 
 **Selected window**. Visual tasks send only the selected window image. Closing, minimizing, moving, resizing, losing focus or covering the click target stops the action. Select separate dialogs explicitly. Restarting restores desktop scope.
 
@@ -64,7 +66,11 @@ The bar shows live progress. After a pause, error or completion, expand **Trace*
 | Interrupted | Execution stopped. Review completed steps and partial text before resuming. |
 | Answer | The model provided a text response. |
 
-Windows custom gateways use the Chat Completions `desktop` function when supported. A gateway that explicitly rejects tool options can receive a plain-text retry. Batches have at most 16 lines. An `observe`, `inspect` or `display` ends a batch. When a reply predicts several batches, the client validates the groups, runs only the first and marks the remaining output as skipped. The next decision uses a fresh screenshot and execution receipt.
+With a custom gateway, only an explicit `desktop` function call can request input in tool mode. Plain replies such as `press enter` appear as answers. If the gateway explicitly rejects tool options, AnyDive retries in text mode for that model. In text mode, a valid command batch can send input in Control.
+
+Batches have at most 16 lines. An `observe`, `inspect` or `display` ends a batch. When a reply predicts several batches, the client validates the groups, runs only the first and marks the remaining output as skipped. The next decision uses a fresh screenshot and execution receipt.
+
+AnyDive checks the task budget after each gateway response and before sending input or requesting another turn. It counts the reported token total even when the breakdown is missing. If the total is unavailable, it adds the input and output counts. For missing counts, it reserves one token per UTF-8 byte of text and 4,096 per image. This estimate can differ from the provider's bill.
 
 The in-memory trace shows the last 32 turns. Dismissing the answer or starting a new task clears the display. Recognized keys and addresses are masked. Commands, typed content and model replies can contain private information. Review them before sharing. See [Privacy and limits](../SECURITY.md).
 
