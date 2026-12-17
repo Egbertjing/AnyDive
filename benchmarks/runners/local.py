@@ -22,6 +22,28 @@ def _episode_key(env_args: dict[str, Any]) -> str:
     return json.dumps(env_args, sort_keys=True)
 
 
+def _repair_jsonl_tail(path: Path) -> None:
+    """Make a JSONL file safe to append to after an interrupted write.
+
+    Every record ends with a newline, so only the text after the last newline can
+    be incomplete. Drop it if it is cut off, or add the newline if only that is missing.
+    """
+    if not path.exists():
+        return
+    data = path.read_bytes()
+    tail = data[data.rfind(b"\n") + 1 :]
+    if not tail:
+        return
+    try:
+        json.loads(tail)
+    except ValueError:
+        with path.open("r+b") as f:
+            f.truncate(len(data) - len(tail))
+    else:
+        with path.open("ab") as f:
+            f.write(b"\n")
+
+
 class AsyncEvalRunner:
     def __init__(
         self,
@@ -62,6 +84,8 @@ class AsyncEvalRunner:
         completed_keys: set[str] = set()
 
         if self.resume and traj_path.exists():
+            _repair_jsonl_tail(traj_path)
+            _repair_jsonl_tail(eval_path)
             completed_records = load_jsonl_records(traj_path)
             for rec in completed_records:
                 if isinstance(rec.get("env_args"), dict):
