@@ -291,12 +291,6 @@ Use the `.venv` created above from the repository root. The first command tests 
   </a>
 </p>
 
-## Contributors
-
-JoyAI Team, Shuai Dong, Haiyuan Wan, Yongfu Zhu, Wenzheng Chang, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
-
-Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
-
 ## Acknowledgments
 
 Thank you to the creators and contributors of [OpenSky](https://github.com/saadkamal/opensky) and [Freefall](https://github.com/walidboulanouar/freefall) for sharing their work.
@@ -304,3 +298,26 @@ Thank you to the creators and contributors of [OpenSky](https://github.com/saadk
 ## Development and licenses
 
 [AnyDive desktop source](anydive/) · [Android remote control](mobile_anydive/README.md) · [Simulation benchmarks and scoring](benchmarks/README.md) · [Desktop license](anydive/LICENSE) · [Third-party notices](anydive/NOTICE.md) · [Simulation asset notices](benchmarks/NOTICE)
+
+## Contributors
+
+JoyAI Team, Shuai Dong, Haiyuan Wan, Yongfu Zhu, Wenzheng Chang, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
+
+Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
+
+Thank you to everyone who contributes code, tests, and documentation to AnyDive. [View all contributors](https://github.com/jd-opensource/AnyDive/graphs/contributors)
+
+<!-- contributors:start -->
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/XD111ds"><img src="https://github.com/XD111ds.png?size=128" width="64" height="64" alt="XD111ds"><br><sub><b>XD111ds</b></sub></a></td>
+    <td align="center"><a href="https://github.com/AmberHeart"><img src="https://github.com/AmberHeart.png?size=128" width="64" height="64" alt="AmberHeart"><br><sub><b>AmberHeart</b></sub></a></td>
+    <td align="center"><a href="https://github.com/Miles629"><img src="https://github.com/Miles629.png?size=128" width="64" height="64" alt="Miles629"><br><sub><b>Miles629</b></sub></a></td>
+    <td align="center"><a href="https://github.com/haiyuanwan"><img src="https://github.com/haiyuanwan.png?size=128" width="64" height="64" alt="haiyuanwan"><br><sub><b>haiyuanwan</b></sub></a></td>
+    <td align="center"><a href="https://github.com/wqshao126"><img src="https://github.com/wqshao126.png?size=128" width="64" height="64" alt="wqshao126"><br><sub><b>wqshao126</b></sub></a></td>
+    <td align="center"><a href="https://github.com/huiserwang"><img src="https://github.com/huiserwang.png?size=128" width="64" height="64" alt="huiserwang"><br><sub><b>huiserwang</b></sub></a></td>
+    <td align="center"><a href="https://github.com/Egbertjing"><img src="https://github.com/Egbertjing.png?size=128" width="64" height="64" alt="Egbertjing"><br><sub><b>Egbertjing</b></sub></a></td>
+    <td align="center"><a href="https://github.com/wangxf1987"><img src="https://github.com/wangxf1987.png?size=128" width="64" height="64" alt="wangxf1987"><br><sub><b>wangxf1987</b></sub></a></td>
+  </tr>
+</table>
+<!-- contributors:end -->
