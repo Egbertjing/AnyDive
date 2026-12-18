@@ -88,6 +88,9 @@ function quartz() {
   const idle = lib.func(
     "double CGEventSourceSecondsSinceLastEventType(int, uint32_t)",
   );
+  const count = lib.func(
+    "uint32_t CGEventSourceCounterForEventType(int, uint32_t)",
+  );
   const sessionTap = 1;
   const emit = (e, pid, tap = 0) => {
     try {
@@ -105,6 +108,9 @@ function quartz() {
   return {
     requestScreen: () => lib.func("bool CGRequestScreenCaptureAccess(void)")(),
     typing: () => idle(1, 10) < 0.032,
+    // HID left/right button downs persist across polling gaps. Our generated
+    // pointer events enter downstream at the session tap.
+    clickCount: () => count(1, 1) + count(1, 3),
     physicalClick: () => Math.min(idle(1, 1), idle(1, 3)) < 0.035,
     move: (p, dragging = false) =>
       emit(pointer(dragging ? 6 : 5, p, 0), undefined, sessionTap),
@@ -140,6 +146,15 @@ function quartz() {
 }
 function windows() {
   const lib = ffi.load("user32.dll");
+  const available = lib.func("int GetCursorPos(void *)");
+  const cursor = Buffer.alloc(8);
+  const inputAvailable = () => !!available(cursor);
+  function requireDesktop() {
+    if (!inputAvailable())
+      throw Error(
+        "Windows desktop input is unavailable. Return to the desktop and try again.",
+      );
+  }
   const move = lib.func("int SetCursorPos(int, int)");
   const mouse = lib.func(
     "void mouse_event(uint32_t, uint32_t, uint32_t, uint32_t, uintptr_t)",
@@ -148,32 +163,62 @@ function windows() {
   const active = lib.func("void *GetForegroundWindow()");
   const focus = lib.func("int SetForegroundWindow(void *)");
   const held = lib.func("int16_t GetAsyncKeyState(int)");
+  const injected = new Set();
+  let dragging = false;
   const extended = new Set([33, 34, 35, 36, 37, 38, 39, 40, 46]);
   function key(code, down, unicode = false) {
-    const b = Buffer.alloc(40);
+    if (down) requireDesktop();
+    // INPUT has a pointer-aligned union on x64 and ARM64.
+    const size = process.arch === "ia32" ? 28 : 40;
+    const offset = size === 28 ? 4 : 8;
+    const b = Buffer.alloc(size);
     b.writeUInt32LE(1);
-    b.writeUInt16LE(code, unicode ? 10 : 8);
+    b.writeUInt16LE(code, unicode ? offset + 2 : offset);
     b.writeUInt32LE(
       (unicode ? 4 : extended.has(code) ? 1 : 0) | (down ? 0 : 2),
-      12,
+      offset + 4,
     );
-    if (!send(1, b, 40)) throw Error("Windows blocked input to this window.");
+    if (!send(1, b, size)) throw Error("Windows blocked input to this window.");
+    if (!unicode) {
+      // Windows reports both a generic and a side-specific modifier as down.
+      const side = { 16: 160, 17: 162, 18: 164 }[code];
+      for (const vk of side ? [code, side] : [code])
+        if (down) injected.add(vk);
+        else injected.delete(vk);
+    }
   }
   return {
     active,
     focus,
-    typing: () => windowsTyping(held),
+    inputAvailable,
+    cursorPosition() {
+      requireDesktop();
+      return { x: cursor.readInt32LE(0), y: cursor.readInt32LE(4) };
+    },
+    typing: () => windowsTyping(held, injected),
+    physicalClick: () =>
+      (!dragging && held(1) < 0) || held(2) < 0 || held(4) < 0,
+    mouseButton(p, down) {
+      if (down) requireDesktop();
+      mouse(down ? 2 : 4, 0, 0, 0, 0);
+      dragging = down;
+    },
     move: (p) => {
       if (!move(p.x, p.y)) throw Error("Windows could not move the pointer.");
     },
     click(p, button, count) {
+      requireDesktop();
       const flag = button === "right" ? 8 : 2;
       for (let i = 0; i < count; i++) {
         mouse(flag, 0, 0, 0, 0);
         mouse(flag * 2, 0, 0, 0, 0);
       }
     },
-    scroll: (dy) => mouse(2048, 0, 0, -dy >>> 0, 0),
+    scroll(dy, dx = 0) {
+      requireDesktop();
+      if (dy) mouse(2048, 0, 0, -dy >>> 0, 0);
+      if (dx) mouse(4096, 0, 0, dx >>> 0, 0);
+    },
     key: (code, down) => key(code, down),
     type(value) {
       for (let i = 0; i < value.length; i++)

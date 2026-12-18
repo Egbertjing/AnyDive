@@ -23,7 +23,7 @@ from benchmarks.core.streaming import (
     compute_frame_diff,
 )
 from benchmarks.envs.libero.streaming_env import StatefulStreamingLiberoEnv
-from benchmarks.envs.robodojo.env import RoboDojoBenchmarkEnv
+from benchmarks.envs.robodojo.env import ROBODOJO_ZERO_ACTION, RoboDojoBenchmarkEnv
 from benchmarks.envs.robodojo.streaming_env import (
     StreamingRoboDojoEnv,
     _split_robodojo_action,
@@ -314,6 +314,65 @@ class StreamingVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(rec.metrics["early_dispatches"], 1)
         self.assertEqual(len(rec.events), 1)
 
+    async def test_event_notes_survive_discarded_requests(self) -> None:
+        act_json = json.dumps(
+            {"arm": {"x": 8.0, "y": 0.0, "z": 0.0, "roll": 0.0, "pitch": 0.0, "yaw": 0.0}, "gripper": {"width": 0.0}}
+        )
+        first = EnvEvent(t_sim=0.08, kind="user_utterance", payload={"text": "stop above the bowl"})
+        # The second event arrives while the request that carries the first one is in flight.
+        cases = {
+            "second utterance": (
+                [first, EnvEvent(t_sim=0.2, kind="user_utterance", payload={"text": "keep the gripper open"})],
+                ["User says: stop above the bowl", "User says: keep the gripper open"],
+            ),
+            "pause and resume": (
+                [first, EnvEvent(t_sim=0.2, kind="pause"), EnvEvent(t_sim=0.4, kind="resume")],
+                ["User says: stop above the bowl"],
+            ),
+            "newer goal": (
+                [
+                    EnvEvent(t_sim=0.08, kind="instruction_update", payload={"instruction": "pick the red mug"}),
+                    EnvEvent(t_sim=0.2, kind="instruction_update", payload={"instruction": "pick the blue cup"}),
+                ],
+                ["follow ONLY the new TASK: pick the blue cup"],
+            ),
+        }
+        for name, (events, expected) in cases.items():
+            with self.subTest(name):
+                env = StatefulStreamingLiberoEnv(
+                    backend=_FakeStreamingLiberoWorker(succeed_after_actions=2, ticks_per_action=4)
+                )
+                ep = EpisodeSpec(
+                    benchmark="libero_streaming",
+                    data_source="libero_spatial",
+                    env_class=env.spec.env_class,
+                    env_args={"suite": "libero_spatial", "task_id": 0, "trial_id": 0},
+                )
+                completed: list[str] = []
+
+                def respond(msgs: list[dict[str, Any]], idx: int) -> str:
+                    texts = [m["content"][0]["text"] for m in msgs if m["role"] == "user"]
+                    completed.append("\n".join(texts))
+                    return f"```json\n{act_json}\n```"
+
+                agent = StreamingDuplexAgent(
+                    MockPolicyTransport(responder=respond, simulated_delay_s=0.18),
+                    config=StreamingAgentConfig(
+                        stream_hz=20.0,
+                        replan_during_motion=False,
+                        interrupt_on_scene_change=False,
+                        max_wall_s=3.0,
+                        max_actions=5,
+                    ),
+                )
+                rec = await agent.run_episode(env, ep, scheduled_events=events)
+                self.assertEqual(len(rec.events), len(events))
+                # The history keeps each note exactly once, and superseded goals are dropped.
+                notes = [line for line in completed[-1].splitlines() if line.startswith("[EVENT]")]
+                self.assertEqual(len(notes), len(expected))
+                for note, text in zip(notes, expected):
+                    self.assertTrue(note.endswith(text), note)
+
     async def test_fine_motion_guard_holds_gripper_and_small_moves(self) -> None:
         worker = _FakeStreamingLiberoWorker(succeed_after_actions=1, ticks_per_action=10)
         env = StatefulStreamingLiberoEnv(backend=worker)
@@ -350,6 +409,32 @@ class StreamingVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(rec.metrics["fine_motion_holds"], 1)
         self.assertEqual(rec.metrics["mid_motion_replans"], 0)
         self.assertEqual(rec.metrics["action_preemptions"], 0)
+
+    async def test_robodojo_stream_keeps_idle_time_across_actions(self) -> None:
+        backend = _FakeRoboDojoBackend()
+        env = StreamingRoboDojoEnv(backend=backend)
+        self.addAsyncCleanup(env.close)
+        ep = EpisodeSpec(
+            benchmark="robodojo",
+            data_source="general_pickup",
+            env_class=env.spec.env_class,
+            env_args={"task_name": "general_pickup"},
+        )
+        await env.start_stream(ep, stream_hz=2.0)
+        self.assertEqual((await env.tick_frame()).t_sim, 0.5)
+        self.assertEqual((await env.tick_frame()).t_sim, 1.0)
+        self.assertEqual(backend.step_actions, [])
+
+        status = await env.submit_action(ROBODOJO_ZERO_ACTION)
+        self.assertEqual(status.t_sim, 1.0)
+        pkt = await env.tick_frame()
+        self.assertAlmostEqual(pkt.t_sim, 1.0 + 1 / env.spec.control_hz)
+        self.assertEqual(pkt.total_steps, 1)
+        self.assertEqual((await env.tick_frame()).t_sim, pkt.t_sim)
+        self.assertEqual((await env.preempt_action()).t_sim, pkt.t_sim)
+
+        await env.close()
+        self.assertEqual((await env.start_stream(ep)).t_sim, 0.0)
 
     async def test_streaming_robodojo_wrapper(self) -> None:
         inner = RoboDojoBenchmarkEnv(backend=_FakeRoboDojoBackend())

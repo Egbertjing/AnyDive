@@ -35,6 +35,139 @@ require("../app/codex").Server = class {
   }
   close() {}
 };
+// Real settings, VAD and Pilot flow with isolated audio, screen and network transports.
+async function checkDualModelVoice(run, check, currentMic, gateway = false) {
+  ipcMain.emit("stop", {});
+  await run("openSettings()");
+  const { randomUUID } = require("node:crypto");
+  const voiceKey = randomUUID(),
+    visionKey = randomUUID();
+  if (gateway) {
+    await run('$("provider").value="api";loadProvider()');
+    await run(`$("key").value=${JSON.stringify(voiceKey)};save(false)`);
+    await run("openSettings()");
+    await run('$("provider").value="custom";loadProvider()');
+    const base = require("../app/local-services").endpoint("studio", {});
+    await run(
+      `$("baseUrl").value=${JSON.stringify(base)};$("baseUrl").oninput();$("key").value=${JSON.stringify(visionKey)};true`,
+    );
+  }
+  await run(
+    '$("model").value="gpt-6.1-terra";$("speechModel").value="gpt-realtime-2.1";save(false)',
+  );
+  await run("openSettings()");
+  assert(
+    await run(
+      '$("modelLabel").textContent==="Vision model" && modelId()==="gpt-6.1-terra" && $("speechModel").value==="gpt-realtime-2.1" && realtimeSpeech() && !usesWhisper() && $("localPanel").hidden',
+    ),
+  );
+  if (gateway) {
+    assert(
+      await run(
+        '!$("cloudVoice").hidden && $("notice").textContent.includes("Your gateway") && !prefs.autoListen',
+      ),
+    );
+    await run('$("realtimeSpeech").click();save(false)');
+    await run("openSettings()");
+    assert(await run("!realtimeSpeech() && usesWhisper()"));
+    await run('$("realtimeSpeech").click();save(false)');
+  } else await run("closeSettings()");
+  const Transport = gateway
+    ? require("../app/windows/chat").ChatTransport
+    : require("../app/pilot/transport").Transport;
+  const { Capture } = require("../app/pilot/capture");
+  const { frame } = Capture.prototype;
+  const { send } = Transport.prototype;
+  let requests = 0;
+  try {
+    Capture.prototype.frame = async () => ({
+      images: ["fixture"],
+      meta: {},
+    });
+    Transport.prototype.send = async function (body, _, checkpoint) {
+      if (gateway) assert(this.key === visionKey && this.key !== voiceKey);
+      requests++;
+      assert.equal(body.model, "gpt-6.1-terra");
+      const [goal, screen] = checkpoint();
+      assert.equal(JSON.parse(goal.content).request, "Describe this window");
+      assert.equal(screen.content.at(-1).image_url, "fixture");
+      return {
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ text: "Window described" }],
+          },
+        ],
+      };
+    };
+    assert.equal(await voiceHandler({}, true), undefined);
+    const session = await voiceHandler({}, false);
+    const mic = currentMic();
+    if (gateway) assert(mic.key === voiceKey && mic.key !== visionKey);
+    assert.equal(session.rate, 24000);
+    assert.equal(
+      new URL(mic.session.url).searchParams.get("model"),
+      "gpt-realtime-2.1",
+    );
+    assert(mic.session.conversation);
+    for (let i = 0; i < 2; i++) mic.process(Buffer.alloc(960), 1);
+    for (let i = 0; i < 13; i++) mic.process(Buffer.alloc(960), 0);
+    mic.receive({
+      type: "input_audio_buffer.committed",
+      item_id: "turn",
+    });
+    const response = { id: "r", metadata: { utterance: "turn" } };
+    mic.receive({ type: "response.created", response });
+    mic.receive({
+      type: "response.output_text.delta",
+      response_id: "r",
+      delta: "<transcript>Describe",
+    });
+    await check('$("draft").textContent==="Describe"');
+    assert.equal(requests, 0);
+    mic.receive({
+      type: "response.done",
+      response: {
+        ...response,
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: "<transcript>Describe this window</transcript>",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    await check('$("answer").textContent==="Window described" && !busy');
+    assert.equal(requests, 1);
+    if (gateway) {
+      mic.receive({
+        type: "error",
+        error: { type: "insufficient_quota", code: "credit_balance_exhausted" },
+      });
+      await check(
+        '!voice && !busy && $("answer").textContent.includes("credits are exhausted") && !$("response").hidden',
+      );
+      assert(mic.closed);
+    }
+    console.log(
+      gateway
+        ? "Saved Realtime key and custom vision key stayed separate. Voice reached Terra without Whisper."
+        : "Realtime 2.1 final transcript and screenshot reached Terra once without Whisper.",
+    );
+  } finally {
+    ipcMain.emit("stop", {});
+    Capture.prototype.frame = frame;
+    Transport.prototype.send = send;
+  }
+}
 const start = performance.now();
 const logTiming = (...args) => {
   if (!process.env.CI) console.log(...args);
@@ -132,10 +265,7 @@ app
       await run('anydive.invoke("settings").then(p=>p.shareControls)'),
       false,
     );
-    assert.equal(
-      await run('$("pointerMode").value'),
-      process.platform === "win32" ? "standard" : "sensitive",
-    );
+    assert.equal(await run('$("pointerMode").value'), "autonomous");
     await run(
       '$("pointerMode").value="controller"; $("pointerMode").onchange()',
     );
@@ -466,9 +596,17 @@ app
     await run('$("dryRun").checked=false; $("dryRun").onchange()');
     await run('$("back").click()');
     console.log("Model preview stopped before execution and marked its target");
+    if (process.platform === "win32") {
+      await check('innerWidth === 720 && panel.dataset.mode==="composer"');
+      await run('$("expand").click()');
+    }
     await check("innerWidth === 360 && innerHeight <= 66");
     assert.equal(bar.getBounds().width, 360);
-    await check('!$("identity").hidden && $("activeModel").clientWidth > 0');
+    await check(
+      process.platform === "win32"
+        ? '!$("identity").offsetHeight && !$("activeModel").textContent'
+        : '!$("identity").hidden && $("activeModel").clientWidth > 0',
+    );
     await run(
       'displayModel("ollama", "very-long-id-".repeat(30)); status("مرحبا ".repeat(200))',
     );
@@ -504,7 +642,9 @@ app
       '$("model").value="@org/vision+local";$("autoListen").checked=true;save(false)',
     );
     await check(
-      '$("settings").hidden && $("activeModel").textContent.includes("@org/vision+local")',
+      process.platform === "win32"
+        ? '$("settings").hidden && prefs.models.custom==="@org/vision+local" && !$("activeModel").textContent'
+        : '$("settings").hidden && $("activeModel").textContent.includes("@org/vision+local")',
     );
     await run("openSettings()");
     await check('$("autoListen").checked && $("key").disabled');
@@ -561,6 +701,11 @@ app
     const driver =
       process.platform === "linux" ? null : require("../app/native");
     const originalTyping = driver?.typing;
+    // Exercise the local screenshot shortcut outside the visual task loop.
+    if (process.platform === "win32")
+      await run(
+        'anydive.invoke("save",{provider:"studio",model:"local",preferences:"",language:"auto",autoListen:false})',
+      );
     const originalWrite = clipboard.write;
     let items;
     const intercept = async (entries) => {
@@ -591,10 +736,59 @@ app
       offset = 17;
       items = null;
       await send("screenshot");
-      await check('$("answer").textContent==="Paused · You took control"');
+      await check('$("answer").textContent==="Paused · Pointer moved"');
       assert.equal(items, null);
       console.log(
         "Controller drift accepted and deliberate takeover stopped input",
+      );
+      await run('anydive.invoke("pointerMode", "smart")');
+      firstRead = true;
+      offset = 40;
+      await send("screenshot");
+      await check('$("answer").textContent==="Screenshot copied"');
+      assert.ok(items);
+      firstRead = true;
+      offset = 120;
+      items = null;
+      await send("screenshot");
+      await check('$("answer").textContent==="Paused · Pointer moved"');
+      assert.equal(items, null);
+      console.log("Smart resumed a bump and paused a large movement");
+      await run('anydive.invoke("pointerMode", "autonomous")');
+      firstRead = true;
+      offset = 40;
+      await send("screenshot");
+      await check('$("answer").textContent==="Screenshot copied"');
+      assert.ok(items);
+      items = null;
+      firstRead = true;
+      offset = 120;
+      await send("screenshot");
+      await check('$("answer").textContent==="Paused · Pointer moved"');
+      assert.equal(items, null);
+      if (driver) {
+        offset = 0;
+        const click = driver.physicalClick;
+        try {
+          driver.physicalClick = () => true;
+          await send("screenshot");
+          await check(
+            '$("answer").textContent==="Paused · Mouse click detected"',
+          );
+          assert.equal(items, null);
+          driver.physicalClick = () => false;
+          driver.typing = () => true;
+          await send("screenshot");
+          await check(
+            '$("answer").textContent==="Paused · Keyboard input detected"',
+          );
+          assert.equal(items, null);
+        } finally {
+          driver.physicalClick = click;
+        }
+      }
+      console.log(
+        "Autonomous resumed a bump and paused for movement, clicks and typing",
       );
     } finally {
       screen.getCursorScreenPoint = originalCursor;
@@ -654,7 +848,7 @@ app
       await check('voice && $("state").textContent==="Sharing mic + screen"');
       await run('status("Listening…")');
       await check(
-        'innerHeight <= 66 && !$("stop").hidden && $("response").hidden && $("state").clientWidth >= $("state").scrollWidth && $("activeModel").clientWidth > 0 && $("go").getBoundingClientRect().right <= innerWidth',
+        'innerHeight <= 66 && !$("stop").hidden && $("response").hidden && $("state").clientWidth >= $("state").scrollWidth && $("state").clientWidth > 0 && $("go").getBoundingClientRect().right <= innerWidth',
       );
       assert.equal(await block, (rate / 50) * 2);
       await run('$("stop").click()');
@@ -740,25 +934,30 @@ app
     await run("closeSettings(); openSettings()");
     await run('$("provider").value="deepseek";loadProvider()');
     await run('$("key").value="temporary-test";save(false)');
+    const automaticVision = process.platform === "win32";
     await check(
-      '!$("vision").hidden && $("vision").getAttribute("aria-pressed")==="false"',
+      automaticVision
+        ? '!$("vision") && prefs.visionEnabled && prefs.autoInput'
+        : '!$("vision").hidden && $("vision").getAttribute("aria-pressed")==="false"',
     );
     const { dialog } = require("electron");
     const show = dialog.showMessageBox;
     dialog.showMessageBox = async () => assert.fail("No per-session dialog");
     try {
-      await run('$("vision").onclick()');
-      await check(
-        'prefs.visionEnabled && $("vision").getAttribute("aria-pressed")==="true" && panel.scrollWidth<=panel.clientWidth',
-      );
-      assert.equal(
-        await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
-        true,
-      );
-      assert.equal(await run("prefs.autoInput"), true);
-      await run('$("vision").onclick()');
-      assert.equal(await run("prefs.autoInput"), false);
-      await run('$("vision").onclick()');
+      if (!automaticVision) {
+        await run('$("vision").onclick()');
+        await check(
+          'prefs.visionEnabled && $("vision").getAttribute("aria-pressed")==="true" && panel.scrollWidth<=panel.clientWidth',
+        );
+        assert.equal(
+          await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
+          true,
+        );
+        assert.equal(await run("prefs.autoInput"), true);
+        await run('$("vision").onclick()');
+        assert.equal(await run("prefs.autoInput"), false);
+        await run('$("vision").onclick()');
+      }
       await check(
         "prefs.visionEnabled && prefs.autoInput && panel.scrollWidth<=panel.clientWidth",
       );
@@ -796,17 +995,157 @@ app
               stopKey = null;
             };
             driver.typing = () => false;
-            driver.press = (key) => {
-              assert.equal(key, "escape");
-              assert.equal(typeof stopKey, "function");
-              presses++;
-            };
             bar.hide();
+            const savedCount = driver.clickCount;
+            const savedCursor = screen.getCursorScreenPoint;
+            try {
+              let clicks = 0,
+                x = 0;
+              driver.clickCount = () => clicks;
+              screen.getCursorScreenPoint = () => ({ x, y: 0 });
+              DeepSeekVision.prototype.ask = async function (kind) {
+                this.arm();
+                this.status("Thinking…");
+                if (kind === "motion") x += 120;
+                if (kind === "button") clicks++;
+                if (kind === "key") driver.typing = () => true;
+              };
+              for (const [kind, reason] of [
+                ["motion", "Pointer moved"],
+                ["button", "Mouse click detected"],
+                ["key", "Keyboard input detected"],
+              ]) {
+                await send(kind);
+                await check(
+                  '!busy && $("answer").textContent==="Paused · ' +
+                    reason +
+                    '"',
+                );
+              }
+              console.log(
+                "Autonomous paused on movement, a short click and typing during inference",
+              );
+            } finally {
+              driver.clickCount = savedCount;
+              screen.getCursorScreenPoint = savedCursor;
+              driver.typing = () => false;
+            }
             DeepSeekVision.prototype.ask = async function () {
               this.observe("synthetic");
               await this.act([{ action: "press", text: "escape" }]);
               this.status("Waiting after Escape");
             };
+            // Drive the real DeepSeek loop with synthetic captures and responses.
+            // The first plan uses the old layout. The second is interrupted
+            // after one key. The third must see progress, not replay that key.
+            const { desktopCapturer, systemPreferences } = require("electron");
+            const getSources = desktopCapturer.getSources;
+            const getStatus = systemPreferences.getMediaAccessStatus;
+            const synthetic = DeepSeekVision.prototype.ask;
+            let reads = 0,
+              responses = 0;
+            try {
+              systemPreferences.getMediaAccessStatus = (what) =>
+                what === "screen"
+                  ? "granted"
+                  : getStatus.call(systemPreferences, what);
+              desktopCapturer.getSources = async () => [
+                {
+                  thumbnail: {
+                    isEmpty: () => false,
+                    toJPEG: () => Buffer.from("image" + ++reads),
+                  },
+                },
+              ];
+              driver.typing = () => false;
+              driver.press = (key) => {
+                assert.equal(key, "tab");
+                presses++;
+                screen.emit(
+                  "display-metrics-changed",
+                  {},
+                  screen.getPrimaryDisplay(),
+                  ["scaleFactor"],
+                );
+              };
+              DeepSeekVision.prototype.ask = async function (text) {
+                const original = this.request;
+                this.request = async (_, init) => {
+                  const body = JSON.parse(init.body);
+                  const i = ++responses;
+                  assert.equal(reads, i);
+                  if (i === 1) {
+                    screen.emit(
+                      "display-metrics-changed",
+                      {},
+                      screen.getPrimaryDisplay(),
+                      ["workArea"],
+                    );
+                    await wait(85);
+                  } else {
+                    assert.match(
+                      body.messages.at(-2).content,
+                      /Display changed/,
+                    );
+                    assert.match(
+                      body.messages.at(-2).content,
+                      i === 2
+                        ? /Completed steps: 0\/1/
+                        : /Completed steps: 1\/2/,
+                    );
+                  }
+                  const message =
+                    i === 3
+                      ? { content: "Replanned visually" }
+                      : {
+                          tool_calls: [
+                            {
+                              id: "display-" + i,
+                              type: "function",
+                              function: {
+                                name: "desktop",
+                                arguments: JSON.stringify({
+                                  steps:
+                                    i === 1
+                                      ? [{ action: "press", text: "enter" }]
+                                      : [
+                                          { action: "press", text: "tab" },
+                                          { action: "press", text: "enter" },
+                                        ],
+                                }),
+                              },
+                            },
+                          ],
+                        };
+                  return Response.json({ choices: [{ message }] });
+                };
+                try {
+                  await ask.call(this, text);
+                } finally {
+                  this.request = original;
+                }
+              };
+              await send("continue after display changes");
+              await check(
+                '!busy && $("answer").textContent==="Replanned visually"',
+              );
+              assert.equal(presses, 1);
+              assert.equal(responses, 3);
+              console.log(
+                "DeepSeek resumed twice after display changes, with no stale or duplicate key",
+              );
+            } finally {
+              desktopCapturer.getSources = getSources;
+              systemPreferences.getMediaAccessStatus = getStatus;
+              DeepSeekVision.prototype.ask = synthetic;
+              driver.typing = () => false;
+              driver.press = (key) => {
+                assert.equal(key, "escape");
+                assert.equal(typeof stopKey, "function");
+                presses++;
+              };
+              presses = 0;
+            }
             await send("test escape");
             await check(
               '$("answer").textContent==="Waiting after Escape" && busy',
@@ -832,19 +1171,19 @@ app
       } finally {
         DeepSeekVision.prototype.ask = ask;
       }
-      await run('$("vision").onclick()');
+      if (!automaticVision) await run('$("vision").onclick()');
       assert.equal(
         await run('anydive.invoke("settings").then(p=>p.visionEnabled)'),
-        false,
+        automaticVision,
       );
       assert.equal(
         await run('anydive.invoke("settings").then(p=>p.autoInput)'),
-        false,
+        automaticVision,
       );
     } finally {
       dialog.showMessageBox = show;
     }
-    console.log("DeepSeek screen sharing consent, layout and opt-out passed");
+    console.log("DeepSeek screen sharing and layout passed");
     await run("openSettings()");
     await run('$("provider").value="custom";loadProvider()');
     await run(
@@ -855,7 +1194,7 @@ app
         '$("baseHint").textContent.includes("Responses API") && $("model").placeholder==="gpt-6.1-sol"',
       ),
     );
-    if (process.platform === "darwin") {
+    if (process.platform !== "linux") {
       assert(
         await run(
           '!$("cloudVoice").hidden && $("realtimeSpeech").checked && !$("speechModelRow").hidden && $("speechModel").value==="gpt-realtime-2.1" && !$("speakReplies").checked && $("interfaceLanguage").value==="en" && !usesWhisper()',
@@ -883,7 +1222,7 @@ app
       await vad.close();
     }
     await run('$("model").value="gpt-6.1-sol";save(false)');
-    if (process.platform === "darwin") {
+    if (process.platform !== "linux") {
       await check(
         'prefs.realtimeSpeech && !prefs.autoListen && prefs.speechModel==="gpt-realtime" && document.documentElement.lang==="zh-Hans"',
       );
@@ -904,13 +1243,15 @@ app
       );
     }
     await check(
-      'prefs.visionProvider==="OpenAI" && !$("vision").hidden && !prefs.visionEnabled',
+      automaticVision
+        ? 'prefs.visionProvider==="OpenAI" && !$("vision") && prefs.visionEnabled'
+        : 'prefs.visionProvider==="OpenAI" && !$("vision").hidden && !prefs.visionEnabled',
     );
     dialog.showMessageBox = async () => assert.fail("No extra confirmation");
     try {
-      await run('$("vision").onclick()');
+      if (!automaticVision) await run('$("vision").onclick()');
       await check("prefs.autoInput && prefs.visionEnabled");
-      if (process.platform === "darwin") {
+      if (process.platform !== "linux") {
         const { OpenAIResponses } = require("../app/vercel");
         process.env.ANYDIVE_CUSTOM_BASE_URL = "https://api.openai.com/v1";
         const original = OpenAIResponses.prototype.ask;
@@ -920,6 +1261,9 @@ app
         Transport.prototype.warm = function () {
           warmed = this;
         };
+        // Use one simulated pointer across arm(), streamed actions and the
+        // final batch. Mixing real and fake coordinates mimics a takeover.
+        screen.getCursorScreenPoint = () => ({ x: 1, y: 2 });
         const events = [];
         OpenAIResponses.prototype.ask = async function (text) {
           assert(this.pilot);
@@ -938,7 +1282,7 @@ app
               type: (t) => events.push(t),
               press: (k) => events.push(k),
             },
-            point: () => ({ x: 1, y: 2 }),
+            point: screen.getCursorScreenPoint,
             taken: () => false,
             approve: () => assert.fail("Unexpected confirmation"),
           });
@@ -999,7 +1343,7 @@ app
               if (text === "barge") {
                 this.pilot.env.controls = () => ({
                   driver: { press: (k) => events.push(k) },
-                  point: () => ({ x: 0, y: 0 }),
+                  point: screen.getCursorScreenPoint,
                   taken: () => false,
                 });
                 this.pilot.wire.send = async () => ({
@@ -1050,18 +1394,24 @@ app
             console.log(
               "Synthetic speech paused a running batch and cancelled without sending Enter",
             );
+            if (process.platform === "win32") {
+              OpenAIResponses.prototype.ask = original;
+              await checkDualModelVoice(run, check, () => mic);
+              await checkDualModelVoice(run, check, () => mic, true);
+            }
           } finally {
             Dictation.prototype.connect = connect;
             ipcMain.emit("stop", {});
           }
         } finally {
+          screen.getCursorScreenPoint = originalCursor;
           Transport.prototype.warm = warm;
           OpenAIResponses.prototype.ask = original;
           bar.showInactive();
         }
       }
       await run("openSettings()");
-      if (process.platform === "darwin") {
+      if (process.platform !== "linux") {
         await run('$("tabOptions").click();$("pilotPanel").open=true');
         await check(
           '!$("pilotPanel").hidden && $("pilotEffort").value==="low" && $("pilotStats").textContent.length>0',
@@ -1069,12 +1419,16 @@ app
         await run('$("tabConnection").click()');
       }
       await run('$("model").value="different-model";save(false)');
-      await check("!prefs.autoInput && !prefs.visionEnabled");
+      await check(
+        automaticVision
+          ? 'prefs.autoInput && prefs.visionEnabled && !$("vision")'
+          : "!prefs.autoInput && !prefs.visionEnabled",
+      );
     } finally {
       dialog.showMessageBox = show;
     }
     console.log(
-      "Official Responses API selection and scoped vision consent passed",
+      "Official Responses API selection and vision after model change passed",
     );
     console.log("Synthetic capture, crop and recording passed");
     app.exit(process.exitCode || 0);

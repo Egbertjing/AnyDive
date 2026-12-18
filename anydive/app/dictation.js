@@ -1,5 +1,9 @@
 const WebSocket = require("ws");
-const { speechSession, transcribeItem } = require("./speech-models");
+const {
+  speechSession,
+  transcribeItem,
+  speechError,
+} = require("./speech-models");
 function transcriptOf(r) {
   const msg = Array.isArray(r.output)
     ? r.output.filter((o) => o?.type !== "reasoning")
@@ -189,7 +193,8 @@ class Dictation {
     if (e.type === "error" || e.type === prefix + "failed")
       return this.fail(
         this.tr(
-          "OpenAI voice failed. Check your API key, quota and model access.",
+          speechError(e.error) ||
+            "OpenAI voice failed. Check your API key, quota and model access.",
         ),
       );
     if (e.type === "session.updated") {
@@ -240,7 +245,12 @@ class Dictation {
     if (e.type === "response.created" && !p.response) p.response = r.id;
     if (e.type !== "response.done" || p.response !== r.id) return;
     if (r.status !== "completed")
-      return this.fail(this.tr("No clear speech response. Please try again."));
+      return this.fail(
+        this.tr(
+          speechError(r.status_details?.error) ||
+            "No clear speech response. Please try again.",
+        ),
+      );
     this.complete(p, transcriptOf(r));
     if (this.ready)
       this.write({ type: "conversation.item.delete", item_id: p.item });

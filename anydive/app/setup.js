@@ -49,9 +49,8 @@ const modelId = () =>
   $("model").hidden ? $("modelList").value : $("model").value.trim();
 const chatWhisper = () => selected() === "chatgpt" && $("localVoice").checked;
 const cloudAvailable = () =>
-  prefs?.platform === "darwin" &&
   selected() === "custom" &&
-  customRoot === openAIBase;
+  !!realtimeCredential(prefs?.platform, customRoot, prefs?.credentials.api);
 const realtimeSpeech = () => cloudAvailable() && $("realtimeSpeech").checked;
 const usesWhisper = () =>
   chatWhisper() ||
@@ -128,13 +127,14 @@ function warning(text = "") {
   if (text) $("setupError").scrollIntoView({ block: "nearest" });
 }
 function displayModel(provider, id) {
+  $("identity").hidden = !$("settings").hidden;
+  if (prefs.platform === "win32") return;
   $("activeModel").title = $("activeModel").textContent =
     (provider === "custom" && prefs.customBaseUrl === openAIBase
       ? "OpenAI"
       : tr(names[provider])) +
     " · " +
     (id || tr("Automatic model"));
-  $("identity").hidden = !$("settings").hidden;
 }
 function buttons() {
   const next = first && page !== "Permissions" && selected() !== "deepseek";
@@ -196,6 +196,10 @@ function updateCustomRoot() {
   let hint = tr("Use HTTPS or a local server. AnyDive adds /chat/completions.");
   try {
     root = normalizeBaseUrl($("baseUrl").value);
+    if (prefs.platform === "win32")
+      hint = realtimeCredential(prefs.platform, root, prefs.credentials.api)
+        ? ""
+        : tr("For cloud voice, save a key under OpenAI API · Realtime.");
   } catch (error) {
     if ($("baseUrl").value.trim()) hint = tr(error.message);
   }
@@ -209,9 +213,12 @@ function updateCustomRoot() {
       "Saving a new URL clears the previous key and turns off automatic listening.",
     );
   if (root === openAIBase) {
-    const protocol = tr(
-      "OpenAI Responses API · Enable Vision in the command bar for desktop actions.",
-    );
+    const protocol =
+      prefs.platform === "win32"
+        ? "OpenAI Responses API"
+        : tr(
+            "OpenAI Responses API · Enable Vision in the command bar for desktop actions.",
+          );
     hint = changed ? protocol + " " + hint : protocol;
   }
   $("baseHint").textContent = hint;
@@ -234,6 +241,8 @@ $("baseUrl").oninput = () => {
 };
 $("realtimeSpeech").onchange = () => {
   if (realtimeSpeech()) $("autoListen").checked = false;
+  else if (prefs.platform === "win32" && cloudAvailable())
+    return loadProvider(false, false, true);
   refreshVoice();
 };
 function speechHint() {
@@ -270,11 +279,18 @@ function refreshVoice() {
         ? "边说边显示字幕，整句识别后再执行。文字和按需获取的截图发送至 OpenAI。"
         : "Captions are provisional. Only final speech triggers a command. Text and on-demand screenshots go to OpenAI."
       : tr(descriptions.custom);
+    if (prefs.platform === "win32")
+      $("notice").textContent = tr(
+        !official && realtimeSpeech()
+          ? "OpenAI transcribes speech. Your gateway receives the transcript and screenshots."
+          : "Tasks send screenshots to the selected provider, including previews.",
+      );
     $("model").placeholder = official ? "gpt-6.1-sol" : "";
     $("keyLabel").textContent = official
       ? tr("{provider} API key", { provider: "OpenAI" })
       : tr("API key (optional)");
-    $("controlOptions").hidden = official || prefs.hypr;
+    $("controlOptions").hidden =
+      official || prefs.hypr || prefs.platform === "win32";
     if (!localSpeech)
       $("localState").textContent = tr(
         official
@@ -284,8 +300,9 @@ function refreshVoice() {
   }
   const live = prefs.liveModels[selected()] || selected() === "minicpm";
   $("capability").textContent =
-    selected() === "deepseek" ||
-    (selected() === "custom" && customRoot === openAIBase)
+    prefs.platform !== "win32" &&
+    (selected() === "deepseek" ||
+      (selected() === "custom" && customRoot === openAIBase))
       ? tr("Text + optional vision")
       : live
         ? tr("Live audio + video")
@@ -335,6 +352,11 @@ function populate(list, custom = false, saved = prefs.models[selected()]) {
   const menu = $("modelList");
   const manual = selected() === "custom";
   $("modelLabel").htmlFor = manual ? "model" : "modelList";
+  if (prefs.platform === "win32") {
+    $("modelLabel").textContent = tr(manual ? "Vision model" : "Model");
+    if (manual) $("model").setAttribute("aria-labelledby", "modelLabel");
+    else $("model").removeAttribute("aria-labelledby");
+  }
   menu.replaceChildren(
     ...list.map(
       (m) =>
@@ -426,7 +448,11 @@ async function loadProvider(login = false, detect = false, refresh = false) {
   $("chatVoice").hidden = id !== "chatgpt";
   $("localPanel").hidden = !localProviders.includes(id) && !usesWhisper();
   localSpeech = false;
-  $("notice").textContent = tr(descriptions[id]);
+  $("notice").textContent = tr(
+    id === "deepseek" && prefs.platform === "win32"
+      ? "Desktop tasks include screenshots. No audio. The key is kept only for this session."
+      : descriptions[id],
+  );
   $("fallback").hidden = true;
   $("login").hidden = true;
   $("account").textContent = login
@@ -476,10 +502,13 @@ async function loadProvider(login = false, detect = false, refresh = false) {
   if (id === "vercel" || id === "custom") {
     $("localState").textContent = tr("Checking local Whisper…");
     if (id === "vercel" || !refresh) populate([]);
+    else refreshVoice();
     if (id === "vercel")
       $("modelList").replaceChildren(
         new Option(tr("Loading vision models…"), ""),
       );
+    if (prefs.platform === "win32" && id === "custom" && realtimeSpeech())
+      return;
     const result = await anydive.invoke("gatewayModels", id);
     if (ticket !== generation) return;
     localSpeech = result.speech;
@@ -776,7 +805,15 @@ async function openSettings(saved, reconnect = false, permissionsOnly = false) {
   $("preferences").value = prefs.preferences;
   $("slow").checked = prefs.slow;
   $("pilotPanel").hidden =
-    prefs.platform !== "darwin" || prefs.visionProvider !== "OpenAI";
+    !["darwin", "win32"].includes(prefs.platform) ||
+    !["OpenAI", "Custom gateway"].includes(prefs.visionProvider);
+  const gateway = prefs.visionProvider === "Custom gateway";
+  const [officialTitle, gatewayTitle] =
+    $("pilotPanel").querySelectorAll("summary span");
+  officialTitle.hidden = gateway;
+  gatewayTitle.hidden = !gateway;
+  for (const key of ["Effort", "Tier"])
+    $("pilot" + key).closest("label").hidden = gateway;
   for (const key of ["Effort", "Tier", "Speed", "Minutes", "Tokens"]) {
     $("pilot" + key).value = prefs.pilot[key.toLowerCase()];
   }
@@ -1019,6 +1056,21 @@ $("pointerMode").onchange = async () => {
     prefs.pointerMode = select.value;
   } catch (e) {
     select.value = prefs.pointerMode;
+    warning(message(e));
+  } finally {
+    select.disabled = false;
+  }
+};
+$("interfaceLanguage").onchange = async () => {
+  const select = $("interfaceLanguage");
+  select.disabled = true;
+  try {
+    await anydive.invoke("interfaceLanguage", select.value);
+    prefs.locale = select.value;
+    setUiLanguage(select.value);
+    applyLanguage(prefs);
+  } catch (e) {
+    select.value = prefs.locale;
     warning(message(e));
   } finally {
     select.disabled = false;

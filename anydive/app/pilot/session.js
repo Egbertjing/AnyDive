@@ -2,7 +2,12 @@ const { Memory, excerpt } = require("./memory");
 const { Transport } = require("./transport");
 const { parse, instructions } = require("./dsl");
 const { CommandStream } = require("./stream");
-const { execute } = require("./execute");
+const { execute, sendsInput } = require("./execute");
+const {
+  Reobserve,
+  Takeover,
+  PointerAlignmentError,
+} = require("../input-guard");
 function options(p = {}) {
   const integer = (v, d, max) =>
     Number.isInteger(v) && v >= 1 && v <= max ? v : d;
@@ -97,9 +102,18 @@ class Pilot {
   candidate(probability) {
     this.holdUntil = probability >= 0.6 ? performance.now() + 120 : 0;
   }
-  controls(display) {
+  controls(display, input, revision) {
     const ctx = this.env.controls(display);
-    return { ...ctx, hesitating: () => performance.now() < this.holdUntil };
+    const checkWindow = ctx.checkTarget ?? this.env.firstWindow?.check;
+    return {
+      ...ctx,
+      ...input,
+      checkTarget: () => {
+        checkWindow?.();
+        if (revision !== this.env.displayRevision?.()) throw new Reobserve();
+      },
+      hesitating: () => performance.now() < this.holdUntil,
+    };
   }
   listen() {
     if (this.listening) return;
@@ -221,10 +235,12 @@ class Pilot {
         ? { reasoning: { effort: settings.effort }, text: { verbosity: "low" } }
         : {}),
     };
+    const correctionLimit = env.correctionLimit ?? 1;
     let output,
       region,
+      guardedBatch,
       spent = 0,
-      invalid = false;
+      corrections = 0;
     const finish = (answer) => {
       this.memory.add(text, answer);
       if (question) {
@@ -254,8 +270,34 @@ class Pilot {
         const begin = performance.now();
         c.arm();
         c.status("Looking…");
-        const frame = await cap.frame(region, combined);
+        const revision = env.displayRevision?.();
+        if (revision !== this.captureRevision) {
+          if (this.captureRevision !== undefined) {
+            // Refresh bounds and the native stream, even for the same display ID.
+            cap.stop();
+            cap.select(this.screen);
+            region = null;
+          }
+          this.captureRevision = revision;
+        }
+        let frame;
+        try {
+          frame = await cap.frame(region, combined);
+        } catch (error) {
+          if (!combined.aborted && revision !== env.displayRevision?.())
+            continue;
+          throw error;
+        }
         combined.throwIfAborted();
+        if (revision !== env.displayRevision?.()) continue;
+        // A streamed prefix and its suffix can use separate controls. Keep
+        // both guarded until the full input batch has a fresh, valid frame.
+        if (env.firstWindow) {
+          if (!frame.images?.[0])
+            throw Error("Could not capture the main display.");
+          env.firstWindow.check();
+          if (guardedBatch === env.firstWindow) env.firstWindow = null;
+        }
         region = null;
         const times = {
           model: c.model,
@@ -315,8 +357,29 @@ class Pilot {
           combined,
           times,
           description.frame,
+          revision,
         );
         let r, call, answer;
+        // Keep the display trace separate from checkpoints, memory and stats.
+        // A superseded turn must never update the replacement task's UI.
+        const trace = (state, error) => {
+          if (!env.trace || this.run !== run) return;
+          const receipt = stream.receipt;
+          env.trace({
+            frame: description.frame,
+            model: c.model,
+            elapsed: Math.round(performance.now() - begin),
+            state,
+            commands: call?.input ?? stream.prefix,
+            discarded: call?.discarded,
+            answer,
+            completed: receipt.completed,
+            requested: receipt.requested,
+            partial: receipt.partialCharacters,
+            line: error?.line,
+            detail: error?.hint || error?.message,
+          });
+        };
         try {
           r = await this.wire.send(
             base,
@@ -329,12 +392,27 @@ class Pilot {
           );
           combined.throwIfAborted();
           ({ call, answer } = decision(r));
-          if (question && call)
+          if (question && call) {
+            trace("rejected");
             return finish(tr("Task still paused. No actions taken."));
+          }
           await stream.finish(call);
           combined.throwIfAborted();
         } catch (error) {
           await stream.cancel();
+          if (!combined.aborted && stream.error instanceof Reobserve) {
+            this.progress += stream.receipt.completed;
+            stream.receipt.error = stream.error.message;
+            trace("replan", stream.error);
+            this.wire.previous = null;
+            output = undefined;
+            cap.fence();
+            continue;
+          }
+          trace(
+            combined.aborted || stream.started ? "interrupted" : "failed",
+            stream.error || error,
+          );
           if (question && !combined.aborted)
             return finish(tr("Could not answer. Task still paused."));
           if (stream.started && combined.aborted && this.run === run)
@@ -360,6 +438,8 @@ class Pilot {
         if (
           c.model === "gpt-6.1-sol" &&
           times.tier === "default" &&
+          r.usage?.input_tokens != null &&
+          r.usage?.output_tokens != null &&
           times.input <= 272000
         ) {
           times.cost =
@@ -385,11 +465,15 @@ class Pilot {
           if (stats.length > 200) stats.shift();
         };
         if (!call) {
+          trace("answer");
           record();
           return finish(answer);
         }
-        if (this.seen.has(call.call_id))
-          throw Error("Paused · Duplicate tool request.");
+        if (this.seen.has(call.call_id)) {
+          const error = Error("Paused · Duplicate tool request.");
+          trace("rejected", error);
+          throw error;
+        }
         this.seen.add(call.call_id);
         let steps;
         try {
@@ -397,6 +481,7 @@ class Pilot {
         } catch (error) {
           if (stream.started) {
             await stream.cancel();
+            trace("interrupted", error);
             if (combined.aborted) return;
             this.progress += stream.receipt.completed;
             this.pause();
@@ -406,10 +491,26 @@ class Pilot {
               }),
             );
           }
-          if (invalid || /unsafe/.test(error.message)) throw error;
-          invalid = true;
+          if (corrections >= correctionLimit || /unsafe/.test(error.message)) {
+            trace("rejected", error);
+            if (error.line && env.trace)
+              throw Error(
+                tr("Model command rejected on line {line}.", {
+                  line: error.line,
+                }) +
+                  " " +
+                  tr(error.hint),
+              );
+            throw error;
+          }
+          trace("retry", error);
+          corrections++;
           const reason =
-            "No actions executed. " + error.message + ". Correct the format.";
+            "No actions executed in this batch. " +
+            error.message +
+            ". " +
+            (error.hint || "Correct the format.") +
+            (corrections > 1 ? " Simplify to a single valid command." : "");
           output = {
             type:
               call.type === "function_call"
@@ -419,20 +520,24 @@ class Pilot {
             output: reason,
           };
           this.log.push({ error: reason });
+          this.log = this.log.slice(-12);
+          cap.fence();
           record();
           continue;
         }
-        invalid = false;
         const last = steps.at(-1);
         if (last.action === "done") {
+          trace("answer");
           record();
           return finish(last.text);
         }
         if (spent >= settings.tokens) {
+          trace("rejected", Error("Task token budget reached."));
           record();
           throw Error(tr("Task token budget reached."));
         }
         if (env.preview()) {
+          trace("preview");
           record();
           return finish(
             tr("Preview · No actions sent") +
@@ -449,7 +554,7 @@ class Pilot {
                 .join("\n"),
           );
         }
-        env.disarm();
+        const inputWatch = env.disarm();
         const receipt = Object.assign(stream.receipt, {
           requested: steps.length,
           commands: call.input.slice(0, 1400),
@@ -458,10 +563,15 @@ class Pilot {
         this.log = this.log.slice(-12);
         c.status(tr("Executing actions · {count}", { count: steps.length }));
         const actionStart = performance.now();
+        trace("running");
+        // Stop can close the client before the executor's promise settles.
+        const interrupted = () => trace("interrupted");
+        if (env.trace)
+          signal.addEventListener("abort", interrupted, { once: true });
         try {
           await (env.execute || execute)(
             steps.slice(receipt.completed),
-            this.controls(cap.display),
+            this.controls(cap.display, inputWatch, revision),
             combined,
             receipt,
           );
@@ -472,7 +582,47 @@ class Pilot {
           }
           if (last.action === "inspect") region = last;
           cap.fence();
+          if (env.firstWindow && steps.some(sendsInput))
+            guardedBatch = env.firstWindow;
+          corrections = 0;
+          trace("executed");
+        } catch (error) {
+          if (error instanceof Reobserve && !combined.aborted) {
+            // Preserve partial receipts. Never run the remainder on the new screen.
+            receipt.error = error.message;
+            trace("replan", error);
+            cap.fence();
+            this.wire.previous = null;
+            output = undefined;
+            continue;
+          }
+          // Only a verified pre-click miss can be replanned. Never replay
+          // a partial batch, reviewed deletion or streamed input.
+          const missedClick =
+            error instanceof PointerAlignmentError &&
+            ["click", "right", "double"].includes(
+              steps[receipt.completed]?.action,
+            );
+          if (missedClick) {
+            receipt.error =
+              "Pointer alignment failed before the click. No click or subsequent steps were sent. Inspect the new screen and replan from completed actions.";
+          }
+          if (
+            !missedClick ||
+            combined.aborted ||
+            receipt.completed ||
+            stream.started ||
+            steps.some((s) => s.deletion) ||
+            corrections >= correctionLimit
+          ) {
+            if (!signal.aborted) trace("interrupted", error);
+            throw error;
+          }
+          corrections++;
+          cap.fence();
+          trace("replan", error);
         } finally {
+          if (env.trace) signal.removeEventListener("abort", interrupted);
           if (this.run === run) this.progress += receipt.completed;
           times.actions = receipt.completed;
           times.execution =
@@ -496,7 +646,13 @@ class Pilot {
         const message = deadline.aborted
           ? tr("Task time limit reached.")
           : e.message;
-        if (/took control|Deletion cancelled/.test(message)) {
+        if (!deadline.aborted && e instanceof PointerAlignmentError) {
+          this.pause();
+          c.done(tr("Paused · Could not verify the pointer position."));
+        } else if (
+          (!deadline.aborted && e instanceof Takeover) ||
+          /took control|Deletion cancelled/.test(message)
+        ) {
           this.pause();
           if (message === "Deletion cancelled") {
             this.pending = false;

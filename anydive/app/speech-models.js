@@ -24,6 +24,16 @@ function voicePreferences(config) {
     ),
   };
 }
+function speechError(error) {
+  if (error?.code === "credit_balance_exhausted")
+    return "OpenAI API credits are exhausted. Check billing for your Realtime key.";
+  if (
+    error?.type === "insufficient_quota" ||
+    error?.code === "insufficient_quota"
+  )
+    return "OpenAI API quota reached. Check your Realtime project limits.";
+  return null;
+}
 function speechSession(value) {
   const model = speechModel(value);
   const conversation = realtime.includes(model);
@@ -72,5 +82,6 @@ module.exports = {
   speechModels,
   speechModel,
   speechSession,
+  speechError,
   transcribeItem,
 };
