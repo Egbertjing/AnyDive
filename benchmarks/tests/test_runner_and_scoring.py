@@ -9,6 +9,7 @@ from benchmarks.core.agent import AgentConfig, JsonPoseAgent
 from benchmarks.core.model import MockPolicyTransport
 from benchmarks.core.schema import ClockMode, EpisodeSpec
 from benchmarks.core.scoring import (
+    format_summary_table,
     load_jsonl_records,
     summarize_records,
     to_compact_summary,
@@ -67,6 +68,22 @@ class RunnerAndScoringTests(unittest.IsolatedAsyncioTestCase):
             eval_sum = json.loads((out_dir / "eval_0_summary.json").read_text())
             self.assertEqual(eval_sum["episodes"], 4)
             self.assertEqual(len(load_jsonl_records(out_dir / "eval_0.jsonl")), 4)
+
+    def test_summary_shows_wilson_bounds_overall_and_by_source(self) -> None:
+        cases = [
+            (0, "[0.00%, 27.75%]"),
+            (1, "[1.79%, 40.42%]"),
+            (9, "[59.58%, 98.21%]"),
+            (10, "[72.25%, 100.00%]"),
+        ]
+        for count, bounds in cases:
+            with self.subTest(count=count):
+                records = [{"score": int(i < count), "data_source": "demo"} for i in range(10)]
+                lines = format_summary_table(summarize_records(records)).splitlines()
+                self.assertIn(f"95% Wilson CI {bounds}", lines[0])
+                self.assertIn(f"95% Wilson CI {bounds}", lines[1])
+
+        self.assertNotIn("Wilson", format_summary_table(summarize_records([])))
 
     def test_wilson_ci_and_cluster_plans(self) -> None:
         ci = wilson_ci(1482, 2000)
