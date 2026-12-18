@@ -280,6 +280,17 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
   <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="AnyDive 交流群 2 微信入群二维码"></a>
 </p>
 
+## Star 趋势
+
+<p align="center">
+  <a href="https://www.star-history.com/?repos=jd-opensource%2FAnyDive&amp;type=date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jd-opensource/AnyDive&amp;type=date&amp;theme=dark">
+      <img src="https://api.star-history.com/chart?repos=jd-opensource/AnyDive&amp;type=date" alt="AnyDive 在 GitHub 上的累计 Star 数量变化" width="800">
+    </picture>
+  </a>
+</p>
+
 ## 贡献者
 
 JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、Caoyuan Ma、Taiqiang Wu、Xuehui Wang、Wenqi Shao（Lead）、Jiaqi Wang

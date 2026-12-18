@@ -280,6 +280,17 @@ Use the `.venv` created above from the repository root. The first command tests 
   <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 2"></a>
 </p>
 
+## Star Trend
+
+<p align="center">
+  <a href="https://www.star-history.com/?repos=jd-opensource%2FAnyDive&amp;type=date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jd-opensource/AnyDive&amp;type=date&amp;theme=dark">
+      <img src="https://api.star-history.com/chart?repos=jd-opensource/AnyDive&amp;type=date" alt="Cumulative GitHub stars for AnyDive over time" width="800">
+    </picture>
+  </a>
+</p>
+
 ## Contributors
 
 JoyAI Team, Shuai Dong, Haiyuan Wan, Yongfu Zhu, Wenzheng Chang, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
